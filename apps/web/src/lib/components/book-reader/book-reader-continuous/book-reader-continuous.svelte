@@ -1,9 +1,11 @@
 <script lang="ts">
   import { browser } from '$app/environment';
   import {
+    currentSectionIndex$,
     nextChapter$,
     sectionList$,
     sectionProgress$,
+    sectionRenderCompleteGlobal$,
     type SectionWithProgress
   } from '$lib/components/book-reader/book-toc/book-toc';
   import HtmlRenderer from '$lib/components/html-renderer.svelte';
@@ -500,6 +502,19 @@
       : targetElement;
 
     willNavigate = true;
+
+    // [hibiki] PR8a: 连续模式没有 sectionIndex 概念，取 sectionList 里的
+    // 位置当"当前 section"。PR8b 的 Follow audio 据此做意图判断。
+    {
+      const list = sectionList$.getValue();
+      const idx = list.findIndex((s) => s.reference === chapterId);
+      if (idx > -1) {
+        currentSectionIndex$.next(idx);
+        // window.scrollBy 是同步的，DOM 已就绪，下一 rAF 发 renderComplete
+        // 信号让等 Promise 的调用方 resolve。
+        requestAnimationFrame(() => sectionRenderCompleteGlobal$.next(idx));
+      }
+    }
 
     const rect = targetElement.getBoundingClientRect();
 

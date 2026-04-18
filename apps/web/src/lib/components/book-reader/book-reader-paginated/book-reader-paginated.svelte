@@ -1,6 +1,10 @@
 <script lang="ts">
   import { browser } from '$app/environment';
-  import { nextChapter$ } from '$lib/components/book-reader/book-toc/book-toc';
+  import {
+    currentSectionIndex$,
+    nextChapter$,
+    sectionRenderCompleteGlobal$
+  } from '$lib/components/book-reader/book-toc/book-toc';
   import HtmlRenderer from '$lib/components/html-renderer.svelte';
   import type { BooksDbBookmarkData } from '$lib/data/database/books-db/versions/books-db';
   import { isStoredFont } from '$lib/data/fonts';
@@ -215,8 +219,17 @@
   $: {
     if (calculator && !loadingState) {
       sectionRenderComplete$.next(sectionIndex$.getValue());
+      // [hibiki] PR8a: 同步给全局 subject，Flutter 侧 __ttuGoToSection 的
+      // Promise 等这个信号 resolve。
+      sectionRenderCompleteGlobal$.next(sectionIndex$.getValue());
     }
   }
+
+  // [hibiki] PR8a: 把局部 sectionIndex$ 转发到全局 currentSectionIndex$，
+  // Flutter 侧用 window.__ttuCurrentSection() 读取。
+  sectionIndex$.pipe(takeUntil(destroy$)).subscribe((i) => {
+    currentSectionIndex$.next(i);
+  });
 
   $: {
     if (calculator && concretePageManager) {

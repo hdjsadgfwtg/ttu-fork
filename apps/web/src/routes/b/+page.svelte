@@ -93,10 +93,12 @@
   } from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker';
   import BookReadingTracker from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker.svelte';
   import {
+    currentSectionIndex$,
     getChapterData,
     nextChapter$,
     sectionList$,
     sectionProgress$,
+    sectionRenderCompleteGlobal$,
     tocIsOpen$
   } from '$lib/components/book-reader/book-toc/book-toc';
   import BookToc from '$lib/components/book-reader/book-toc/book-toc.svelte';
@@ -146,7 +148,7 @@
   import { clickOutside } from '$lib/functions/use-click-outside';
   import { dummyFn, isMobile$ } from '$lib/functions/utils';
   import { onKeydownReader } from './on-keydown-reader';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import Fa from 'svelte-fa';
   import {
     clearRange,
@@ -314,6 +316,9 @@
       if (!rawBookData) return EMPTY;
 
       sectionList$.next(rawBookData.sections || []);
+      // [hibiki] PR8a: 新书的 section 索引归零；否则换书后 __ttuCurrentSection
+      // 会返回上本书残留的 index，PR8b 会据此做错误判断。
+      currentSectionIndex$.next(-1);
 
       return loadBookData(
         rawBookData,
@@ -479,6 +484,64 @@
   });
 
   onDestroy(() => readerImageGalleryPictures$.next([]));
+
+  // [hibiki] PR8a: 把 section 导航 API 挂到 window，Flutter 侧通过
+  // window.__hoshiTtuProbe() / __sasayakiRequestNav(n) 消费。挂载点在
+  // onMount 里（需要 window 可用，SSR 时不挂）；destroy 时清空避免陈旧
+  // 引用被 cross-book 的 Flutter 侧误判。
+  //
+  // 语义：
+  // - __ttuGoToSection(n): Promise。fire nextChapter$(sections[n].reference)，
+  //   等 sectionRenderCompleteGlobal$ 发信号（paginated 真实渲染 /
+  //   continuous 同步滚动后的 rAF）后 resolve。超时 5s reject。
+  // - __ttuCurrentSection(): 读 currentSectionIndex$ 当前值；未挂载任何
+  //   section 时 -1（paginated 初始值）或最后一次导航到的 index（continuous）。
+  // - __ttuSectionCount(): sectionList$ 当前 length；书没打开是 0。
+  onMount(() => {
+    const w = window as unknown as {
+      __ttuGoToSection?: (n: number) => Promise<void>;
+      __ttuCurrentSection?: () => number;
+      __ttuSectionCount?: () => number;
+    };
+
+    w.__ttuGoToSection = (n: number) =>
+      new Promise<void>((resolve, reject) => {
+        const list = sectionList$.getValue();
+        if (n < 0 || n >= list.length) {
+          reject(new RangeError(`section ${n} out of range [0, ${list.length})`));
+          return;
+        }
+        const ref = list[n].reference;
+        let done = false;
+        const sub = sectionRenderCompleteGlobal$.pipe(take(1)).subscribe(() => {
+          if (done) return;
+          done = true;
+          clearTimeout(navTimer);
+          resolve();
+        });
+        const navTimer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          sub.unsubscribe();
+          reject(new Error(`__ttuGoToSection(${n}) timed out`));
+        }, 5000);
+        nextChapter$.next(ref);
+      });
+
+    w.__ttuCurrentSection = () => currentSectionIndex$.getValue();
+    w.__ttuSectionCount = () => sectionList$.getValue().length;
+  });
+
+  onDestroy(() => {
+    const w = window as unknown as {
+      __ttuGoToSection?: unknown;
+      __ttuCurrentSection?: unknown;
+      __ttuSectionCount?: unknown;
+    };
+    delete w.__ttuGoToSection;
+    delete w.__ttuCurrentSection;
+    delete w.__ttuSectionCount;
+  });
 
   function handleUnload(event: BeforeUnloadEvent) {
     if (
