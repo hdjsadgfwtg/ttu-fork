@@ -533,7 +533,37 @@
     w.__ttuCurrentSection = () => currentSectionIndex$.getValue();
     w.__ttuSectionCount = () => sectionList$.getValue().length;
 
+    // [hibiki] PR8b: section 每次变化外发一条 console 消息，Flutter 的
+    // onConsoleMessage 据此区分"系统触发 vs 用户翻页"。auto 字段来自
+    // __sasayakiRequestNav 注入的 __sasayakiAutoNav 标记 —— 只在 hibiki
+    // 主动请求的跳章期间为 true。用户点 ToC、滑动翻页、或者 ttu 自身的
+    // 首次恢复位置都走 auto=false 分支。
+    //
+    // skip(1) 过滤 BehaviorSubject 的初始值（-1）以及 sectionList$ 复位
+    // 触发的那次（见上文 currentSectionIndex$.next(-1)），避免新书开场
+    // 就刷一次误报。
+    const sectionChangeSub = currentSectionIndex$.pipe(skip(1)).subscribe((idx) => {
+      if (idx < 0) return;
+      const autoFlag =
+        (window as unknown as { __sasayakiAutoNav?: boolean }).__sasayakiAutoNav === true;
+      // 有 sasayaki 外挂（audiobook_bridge 注入）时才发事件，避免在独立
+      // ttu 使用场景污染 console。
+      if (
+        (window as unknown as { __sasayakiRequestNav?: unknown }).__sasayakiRequestNav === undefined
+      ) {
+        return;
+      }
+      console.log(
+        JSON.stringify({
+          'hibiki-message-type': 'sectionChanged',
+          sectionIndex: idx,
+          auto: autoFlag
+        })
+      );
+    });
+
     return () => {
+      sectionChangeSub.unsubscribe();
       delete w.__ttuGoToSection;
       delete w.__ttuCurrentSection;
       delete w.__ttuSectionCount;
