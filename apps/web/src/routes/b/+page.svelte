@@ -497,6 +497,8 @@
   // - __ttuCurrentSection(): 读 currentSectionIndex$ 当前值；未挂载任何
   //   section 时 -1（paginated 初始值）或最后一次导航到的 index（continuous）。
   // - __ttuSectionCount(): sectionList$ 当前 length；书没打开是 0。
+  // onMount 只在 client 跑（SSR 不触发），其中 return 的清理函数等价于
+  // onDestroy 在 client 的那一份——避免单独 onDestroy 在 SSR 期间碰 window。
   onMount(() => {
     const w = window as unknown as {
       __ttuGoToSection?: (n: number) => Promise<void>;
@@ -530,17 +532,12 @@
 
     w.__ttuCurrentSection = () => currentSectionIndex$.getValue();
     w.__ttuSectionCount = () => sectionList$.getValue().length;
-  });
 
-  onDestroy(() => {
-    const w = window as unknown as {
-      __ttuGoToSection?: unknown;
-      __ttuCurrentSection?: unknown;
-      __ttuSectionCount?: unknown;
+    return () => {
+      delete w.__ttuGoToSection;
+      delete w.__ttuCurrentSection;
+      delete w.__ttuSectionCount;
     };
-    delete w.__ttuGoToSection;
-    delete w.__ttuCurrentSection;
-    delete w.__ttuSectionCount;
   });
 
   function handleUnload(event: BeforeUnloadEvent) {
