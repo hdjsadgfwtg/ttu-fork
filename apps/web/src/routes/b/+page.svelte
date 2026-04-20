@@ -511,6 +511,8 @@
       __ttuSectionCount?: () => number;
       __ttuGetToc?: () => { label: string; index: number; parent?: string }[];
       __ttuBookmarkPage?: () => Promise<void>;
+      __ttuScrollToCharOffset?: (sectionIndex: number, charOffset: number) => Promise<void>;
+      __ttuGetColumnGap?: () => number;
     };
 
     w.__ttuGoToSection = (n: number) =>
@@ -560,6 +562,110 @@
 
     w.__ttuBookmarkPage = () => bookmarkPage();
 
+    // [hibiki] PR10: 按 (sectionIndex, charOffset) 跳到章内任意归一化字符
+    // 偏移；替代 hibiki 侧手戳 `.book-content.scrollTop` + 整页对齐 ticker
+    // 的路径。
+    //
+    // 实现：sectionList$[sectionIndex].startCharacter 是 ttu 在 EPUB 导入时
+    // 计算好的该 section 起始累计 charCount（见 generate-epub-html.ts，ttu
+    // 自己也用它）。把 Flutter 传的 `charOffset`（章内 0-based 归一化字符）
+    // 加到起始上得到 bookmark 语义的 exploredCharCount，然后喂给
+    // bookmarkManager.scrollToBookmark —— paginated 和 continuous 各自实现
+    // 都只关心 exploredCharCount 字段，会复用 calculator 的 scrollPos 反推
+    // 逻辑。避免我们自己重实现 paginated 按页对齐 / continuous 按段落位置
+    // 二分的那一套。
+    //
+    // 先切 section（等 sectionRenderCompleteGlobal$ 发对应 idx）再 scrollTo。
+    // 5s 总超时和 __ttuGoToSection 对齐。
+    w.__ttuScrollToCharOffset = (sectionIndex: number, charOffset: number) =>
+      new Promise<void>((resolve, reject) => {
+        const list = sectionList$.getValue();
+        if (sectionIndex < 0 || sectionIndex >= list.length) {
+          reject(new RangeError(`section ${sectionIndex} out of range [0, ${list.length})`));
+          return;
+        }
+        if (!Number.isFinite(charOffset) || charOffset < 0) {
+          reject(new RangeError(`charOffset ${charOffset} must be a non-negative number`));
+          return;
+        }
+        const section = list[sectionIndex];
+        const startChar = (section.startCharacter as number | undefined) ?? 0;
+        const targetExploredCharCount = startChar + charOffset;
+        const targetRef = section.reference;
+
+        let done = false;
+        const finish = (fn: () => void) => {
+          if (done) return;
+          done = true;
+          fn();
+        };
+
+        const doScroll = () => {
+          if (!bookmarkManager) {
+            finish(() => reject(new Error('bookmarkManager not ready')));
+            return;
+          }
+          try {
+            bookmarkManager.scrollToBookmark({
+              // dataId 在 scrollToBookmark 内部不使用，但接口要求 number。
+              dataId: 0,
+              exploredCharCount: targetExploredCharCount,
+              progress: 0,
+              lastBookmarkModified: Date.now()
+            });
+            // paginated.scrollToBookmark 同步调用 pageManager.scrollTo；
+            // continuous.scrollToBookmark 同步调用 window.scrollTo。等 rAF
+            // 让 layout 刷一帧再 resolve，调用方拿到的才是稳定视口。
+            requestAnimationFrame(() => finish(resolve));
+          } catch (e) {
+            finish(() => reject(e));
+          }
+        };
+
+        const timeoutId = setTimeout(() => {
+          finish(() =>
+            reject(new Error(`__ttuScrollToCharOffset(${sectionIndex}, ${charOffset}) timed out`))
+          );
+        }, 5000);
+
+        const current = currentSectionIndex$.getValue();
+        if (current === sectionIndex) {
+          clearTimeout(timeoutId);
+          doScroll();
+          return;
+        }
+
+        const sub = sectionRenderCompleteGlobal$
+          .pipe(
+            filter((i) => i === sectionIndex),
+            take(1)
+          )
+          .subscribe(() => {
+            clearTimeout(timeoutId);
+            sub.unsubscribe();
+            doScroll();
+          });
+
+        nextChapter$.next(targetRef);
+      });
+
+    // [hibiki] PR10: 暴露 paginated 模式下实际的 column-gap 像素值。hibiki
+    // 的 Sasayaki 字幕匹配 + cue 横向页宽对齐原本硬编码 40 —— 上游哪天改
+    // 默认值就会悄悄崩。读 `.book-content-container` 的 computed columnGap，
+    // 拿不到时兜底 40（原硬编码值）。Continuous 模式无 column，返回 0。
+    w.__ttuGetColumnGap = () => {
+      try {
+        const container = document.querySelector('.book-content-container');
+        if (!container) return 0;
+        const cs = getComputedStyle(container);
+        // paginated 下 column-gap 非零；continuous 里一般是 'normal' → NaN。
+        const n = parseFloat(cs.columnGap);
+        return Number.isFinite(n) ? n : 0;
+      } catch {
+        return 0;
+      }
+    };
+
     // [hibiki] PR8b: section 每次变化外发一条 console 消息，Flutter 的
     // onConsoleMessage 据此区分"系统触发 vs 用户翻页"。auto 字段来自
     // __sasayakiRequestNav 注入的 __sasayakiAutoNav 标记 —— 只在 hibiki
@@ -596,6 +702,8 @@
       delete w.__ttuSectionCount;
       delete w.__ttuGetToc;
       delete w.__ttuBookmarkPage;
+      delete w.__ttuScrollToCharOffset;
+      delete w.__ttuGetColumnGap;
     };
   });
 
