@@ -24,7 +24,9 @@
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
-  import { faClock, faCloudBolt, faSpinner } from '@fortawesome/free-solid-svg-icons';
+  // [hibiki] faClock / faCloudBolt 只被底部进度条用（已删），留 faSpinner
+  // 给 showSpinner 浮层。
+  import { faSpinner } from '@fortawesome/free-solid-svg-icons';
   import BookReader from '$lib/components/book-reader/book-reader.svelte';
   import type {
     AutoScroller,
@@ -66,20 +68,19 @@
     horizontalCustomReadingPosition$,
     customReadingPointEnabled$,
     statisticsEnabled$,
-    openTrackerOnCompletion$,
-    addCharactersOnCompletion$,
+    // [hibiki] openTrackerOnCompletion$ / addCharactersOnCompletion$ /
+    // overwriteBookCompletion$ 仅在已删 completeBook 中用；manualBookmark$
+    // 仅在已删 leaveReader 中用。
     statisticsMergeMode$,
     isOnline$,
-    manualBookmark$,
     customThemes$,
-    overwriteBookCompletion$,
     startDayHoursForTracker$,
     readingGoalsMergeMode$,
     pauseTrackerOnCustomPointChange$,
     hideSpoilerImageMode$
   } from '$lib/data/store';
   import BookCompletionConfetti from '$lib/components/book-reader/book-completion-confetti/book-completion-confetti.svelte';
-  import BookReaderHeader from '$lib/components/book-reader/book-reader-header.svelte';
+  // [hibiki] BookReaderHeader（原顶部工具栏组件）已随模板删除，import 一并清理。
   import {
     readerImageGalleryPictures$,
     toggleImageGalleryPictureSpoiler$,
@@ -87,7 +88,7 @@
   } from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
   import BookReaderImageGallery from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery.svelte';
   import {
-    getDefaultStatistic,
+    // [hibiki] getDefaultStatistic 仅在已删 completeBook 中用。
     isTrackerMenuOpen$,
     isTrackerPaused$
   } from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker';
@@ -102,20 +103,22 @@
     tocIsOpen$
   } from '$lib/components/book-reader/book-toc/book-toc';
   import BookToc from '$lib/components/book-reader/book-toc/book-toc.svelte';
-  import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
+  // [hibiki] ConfirmDialog 仅在已删 completeBook / leaveReader 中用。
   import { mergeEntries } from '$lib/components/merged-header-icon/merged-entries';
-  import { preFilteredTitlesForStatistics$ } from '$lib/components/statistics/statistics-types';
+  // [hibiki] preFilteredTitlesForStatistics$ 原仅在已删 statisticsClick
+  // handler 里设置，不再需要。
   import type {
     BooksDbBookData,
-    BooksDbBookmarkData,
-    BooksDbStatistic
+    BooksDbBookmarkData
+    // [hibiki] BooksDbStatistic 仅在已删 completeBook 中用。
   } from '$lib/data/database/books-db/versions/books-db';
   import { dialogManager } from '$lib/data/dialog-manager';
   import { pagePath } from '$lib/data/env';
   import { PAGE_CHANGE } from '$lib/data/events';
-  import { fullscreenManager } from '$lib/data/fullscreen-manager';
+  // [hibiki] fullscreenManager 原仅在已删 onFullscreenClick / BookReaderHeader
+  // 属性里用。
   import { logger } from '$lib/data/logger';
-  import { MergeMode } from '$lib/data/merge-mode';
+  // [hibiki] MergeMode / ReplicationSaveBehavior 仅在已删 completeBook 中用。
   import { getStorageHandler } from '$lib/data/storage/storage-handler-factory';
   import { BaseStorageHandler } from '$lib/data/storage/handler/base-handler';
   import type { BrowserStorageHandler } from '$lib/data/storage/handler/browser-handler';
@@ -130,23 +133,21 @@
   import loadBookData from '$lib/functions/book-data-loader/load-book-data';
   import { formatPageTitle } from '$lib/functions/format-page-title';
   import { iffBrowser } from '$lib/functions/rxjs/iff-browser';
-  import {
-    AutoReplicationType,
-    ReplicationSaveBehavior
-  } from '$lib/functions/replication/replication-options';
+  import { AutoReplicationType } from '$lib/functions/replication/replication-options';
   import { replicateData } from '$lib/functions/replication/replicator';
   import { readableToObservable } from '$lib/functions/rxjs/readable-to-observable';
   import { reduceToEmptyString } from '$lib/functions/rxjs/reduce-to-empty-string';
   import { takeWhenBrowser } from '$lib/functions/rxjs/take-when-browser';
   import { tapDom } from '$lib/functions/rxjs/tap-dom';
-  import { multiClickHandler } from '$lib/functions/multi-click-handler';
+  // [hibiki] multiClickHandler 原挂在已删底部进度条的 tracker 图标上。
   import {
     executeReplicate$,
     type ReplicationContext
   } from '$lib/functions/replication/replication-progress';
-  import { getDateKey } from '$lib/functions/statistic-util';
+  // [hibiki] getDateKey 仅在已删 completeBook 中用。
   import { clickOutside } from '$lib/functions/use-click-outside';
-  import { dummyFn, isMobile$ } from '$lib/functions/utils';
+  // [hibiki] dummyFn 原本挂在已删底部进度条的 on:keyup 上，现无处使用。
+  import { isMobile$ } from '$lib/functions/utils';
   import { onKeydownReader } from './on-keydown-reader';
   import { onDestroy, onMount, tick } from 'svelte';
   import Fa from 'svelte-fa';
@@ -159,9 +160,13 @@
   } from '$lib/functions/range-util';
 
   let showSpinner = true;
+  // [hibiki] showHeader 状态保留，因为多处 handler 里会把它置回 false。
+  // 顶部热区 + header 浮层的 DOM 节点已删（见模板），这里的赋值就是无
+  // 作用的副本，留着避免破坏现有 handler 的控制流。
   let showHeader = false;
   let isBookmarkScreen = false;
-  let showFooter = true;
+  // [hibiki] showFooter 相关 DOM 已删（底部进度条整块），变量一并删
+  // 以免 Svelte unused-let 警告。
   let exploredCharCount = 0;
   let bookCharCount = 0;
   let autoScroller: AutoScroller | undefined;
@@ -187,15 +192,15 @@
   let isReplicating = false;
   let storedExploredCharacter = 0;
   let hasBookmarkData = false;
-  let blockDataUpdates = false;
+  const blockDataUpdates = false;
   let trackerElm: BookReadingTracker;
   let showTrackerIcon = false;
   let wasTrackerPaused = true;
   let frozenPosition = -1;
   let skipFirstFreezeChange = false;
   let bookCompleted = false;
-  let confettiWidthModifier = 36;
-  let confettiMaxRuns = 0;
+  const confettiWidthModifier = 36;
+  const confettiMaxRuns = 0;
   let showReaderImageGallery = false;
   const queuedReaderImageGalleryPictures = new Map<string, boolean>();
 
@@ -610,15 +615,9 @@
     return event;
   }
 
-  function trackerSingleClickHandler() {
-    if (!statisticsEnabled$) {
-      return;
-    }
-
-    wasTrackerPaused = $isTrackerPaused$;
-    isTrackerPaused$.next(true);
-    isTrackerMenuOpen$.next(true);
-  }
+  // [hibiki] trackerSingleClickHandler 原挂在已删底部进度条的 tracker
+  // 图标上，无调用者。trackerDblClickHandler 还在 on-keydown-reader 的
+  // 参数列表里用（1013 行），保留。
 
   function trackerDblClickHandler() {
     if (!statisticsEnabled$) {
@@ -630,165 +629,11 @@
     isTrackerPaused$.next(wasTrackerPaused);
   }
 
-  async function completeBook() {
-    if (!$rawBookData$) {
-      return;
-    }
+  // [hibiki] completeBook 原本挂在已删 BookReaderHeader 的 on:completeBook。
+  // hibiki 没启用 statistics / reader-level "mark complete" 交互，整块删除。
 
-    const wasAutoscrollerEnabled = autoScroller?.wasAutoScrollerEnabled$.getValue();
-    const wasTrackerPausedBefore = $statisticsEnabled$ ? $isTrackerPaused$ : true;
-
-    showHeader = false;
-    autoScroller?.off();
-
-    if ($statisticsEnabled$) {
-      wasTrackerPaused = true;
-      isTrackerPaused$.next(true);
-    }
-
-    const diffToComplete =
-      $statisticsEnabled$ && $addCharactersOnCompletion$
-        ? Math.max(0, bookCharCount - exploredCharCount)
-        : 0;
-    const wasCanceled = await new Promise((resolver) => {
-      dialogManager.dialogs$.next([
-        {
-          component: ConfirmDialog,
-          props: {
-            dialogHeader: 'Complete Book',
-            dialogMessage: `Would you like to complete this Book${
-              diffToComplete ? ` and capture ${diffToComplete} characters read` : ''
-            }?`,
-            resolver
-          }
-        }
-      ]);
-    });
-
-    if (wasCanceled) {
-      if ($statisticsEnabled$ && !wasTrackerPausedBefore) {
-        wasTrackerPaused = false;
-        $isTrackerPaused$ = false;
-      }
-
-      if (wasAutoscrollerEnabled) {
-        autoScroller?.toggle();
-      }
-
-      return;
-    }
-
-    dialogManager.dialogs$.next([
-      {
-        component: '<div/>',
-        disableCloseOnClick: true
-      }
-    ]);
-
-    try {
-      if (diffToComplete) {
-        const [hadError] = await trackerElm.processStatistics(diffToComplete);
-
-        if (hadError) {
-          throw new Error('Character Update failed');
-        }
-      }
-
-      const finishedStatistic = await database.getStatisticForCompletedBook($rawBookData$.title);
-      const todayKey = getDateKey($startDayHoursForTracker$);
-      const statisticsUntilToday = await database.getStatisticsUntilDate(
-        $rawBookData$.title,
-        todayKey
-      );
-      const todayStatistic =
-        statisticsUntilToday.find((statistic) => statistic.dateKey === todayKey) ||
-        getDefaultStatistic($rawBookData$.title, todayKey);
-      const statisticsToStore: BooksDbStatistic[] = [];
-      const lastStatisticModified = Date.now();
-
-      todayStatistic.lastStatisticModified = lastStatisticModified;
-      todayStatistic.completedBook = 1;
-      todayStatistic.completedData = {
-        ...{ dateKey: todayKey },
-        ...BaseStorageHandler.getStatisticsMetadata(
-          BaseStorageHandler.getStatisticsFileName(
-            statisticsUntilToday,
-            todayStatistic.lastStatisticModified
-          )
-        )
-      };
-
-      let updateFinishedStatistic = false;
-
-      if (!finishedStatistic) {
-        statisticsToStore.push(todayStatistic);
-      } else if (
-        $overwriteBookCompletion$ &&
-        finishedStatistic.dateKey !== todayStatistic.dateKey
-      ) {
-        delete finishedStatistic.completedBook;
-        delete finishedStatistic.completedData;
-        finishedStatistic.lastStatisticModified = lastStatisticModified;
-        statisticsToStore.push(todayStatistic, finishedStatistic);
-        updateFinishedStatistic = true;
-      } else if ($overwriteBookCompletion$) {
-        statisticsToStore.push(todayStatistic);
-      }
-
-      if (statisticsToStore.length) {
-        await database.storeStatistics(
-          $rawBookData$.title,
-          statisticsToStore,
-          ReplicationSaveBehavior.Overwrite,
-          MergeMode.LOCAL,
-          lastStatisticModified
-        );
-
-        trackerElm?.updateCompletedBook(
-          todayStatistic,
-          updateFinishedStatistic ? finishedStatistic : undefined
-        );
-
-        scheduleReplication(StorageDataType.STATISTICS);
-      }
-
-      if ($statisticsEnabled$ && $openTrackerOnCompletion$) {
-        confettiWidthModifier = 36;
-        confettiMaxRuns = 0;
-        bookCompleted = window.matchMedia('(min-width: 900px)').matches;
-        isTrackerMenuOpen$.next(true);
-      } else {
-        dialogManager.dialogs$.next([]);
-        confettiWidthModifier = 0;
-        confettiMaxRuns = 3;
-        bookCompleted = true;
-
-        merge(fromEvent(document, 'pointerup'), timer(10000))
-          .pipe(take(1))
-          .subscribe(() => {
-            bookCompleted = false;
-          });
-      }
-    } catch ({ message }: any) {
-      dialogManager.dialogs$.next([
-        {
-          component: MessageDialog,
-          props: {
-            title: 'Error',
-            message: `Error completing Book: ${message}`
-          }
-        }
-      ]);
-    }
-  }
-
-  function copyCurrentProgress(currentProgress: string) {
-    try {
-      navigator.clipboard.writeText(currentProgress);
-    } catch (error: any) {
-      logger.error(`Error writing Progress to Clipboard: ${error.message}`);
-    }
-  }
+  // [hibiki] copyCurrentProgress 原本是底部进度条里的"点百分比复制到
+  // 剪贴板"动作，底部进度条已整块删除，函数无调用者。
 
   function freezeTrackerPosition() {
     if (!$statisticsEnabled$) {
@@ -1069,29 +914,9 @@
     bookmarkManager.scrollToBookmark(data, customReadingPointScrollOffset);
   }
 
-  function onFullscreenClick() {
-    showHeader = false;
-
-    if (!fullscreenManager.fullscreenElement) {
-      fullscreenManager.requestFullscreen(document.documentElement);
-      return;
-    }
-    fullscreenManager.exitFullscreen();
-  }
-
-  function onDomainHintClick() {
-    dialogManager.dialogs$.next([
-      {
-        component: MessageDialog,
-        props: {
-          title: 'Old Domain',
-          message:
-            'You are currently using the old domain of ッツ Reader - consider switching to https://reader.ttsu.app to prevent issues and to ensure full features'
-        },
-        disableCloseOnClick: true
-      }
-    ]);
-  }
+  // [hibiki] onFullscreenClick / onDomainHintClick 都是已删 BookReaderHeader
+  // 的 handler。全屏由 Flutter 侧 reader 页面接管，domain hint 在 APP
+  // 里不适用。
 
   function changeChapter(offset: number) {
     if (!$sectionData$?.length) {
@@ -1228,90 +1053,10 @@
     ]);
   }
 
-  async function leaveReader(routeId: string, deleteLastItem = true) {
-    let message;
-
-    try {
-      blockDataUpdates = true;
-
-      await tick();
-
-      autoScroller?.off();
-      wasTrackerPaused = true;
-      isTrackerPaused$.next(true);
-
-      if ($confirmClose$ && storedExploredCharacter !== exploredCharCount) {
-        const wasCanceled = await new Promise((resolver) => {
-          dialogManager.dialogs$.next([
-            {
-              component: ConfirmDialog,
-              props: {
-                dialogHeader: 'Confirm Exit',
-                dialogMessage: 'Your current location was not bookmarked. Continue leaving?',
-                resolver
-              },
-
-              disableCloseOnClick: true
-            }
-          ]);
-        });
-
-        if (wasCanceled) {
-          blockDataUpdates = false;
-          return;
-        }
-
-        await tick();
-      }
-
-      openActionBackdrop();
-
-      if (deleteLastItem) {
-        await database.deleteLastItem();
-      }
-
-      if (!$manualBookmark$) {
-        await bookmarkPage();
-      }
-
-      if ($statisticsEnabled$ && trackerElm) {
-        const [hadError, updated] = await trackerElm.flushUpdates(true);
-
-        if (hadError) {
-          throw new Error('Error updating Statistics');
-        }
-
-        if (updated) {
-          scheduleReplication(StorageDataType.STATISTICS);
-        }
-      }
-
-      dialogManager.dialogs$.next([]);
-
-      if (upSyncEnabled) {
-        await executeReplication(false);
-      }
-    } catch (error: any) {
-      message = error.message;
-    }
-
-    if (message) {
-      logger.error(message);
-
-      dialogManager.dialogs$.next([
-        {
-          component: MessageDialog,
-          props: {
-            title: 'Error',
-            message
-          },
-          disableCloseOnClick: true
-        }
-      ]);
-    }
-
-    goto(`${pagePath}${routeId}`);
-  }
+  // [hibiki] leaveReader 原本把 reader 切到其他 SvelteKit 路由
+  // （settings / statistics / manage / bookmark 等），被已删的
+  // BookReaderHeader 各 handler 调用。hibiki WebView 只跑 reader 路由，
+  // 其他页面的导航由 Flutter 层做，函数整块删除。
 
   function handleSetCustomReadingPoint() {
     if (!$customReadingPointEnabled$ && !isPaginated) {
@@ -1466,80 +1211,10 @@
 
 {$collectReaderImageGallerySpoilerToggles$ ?? ''}
 {$handleUpdateImageGalleryPictureSpoilers$ ?? ''}
-<button class="fixed inset-x-0 top-0 z-10 h-8 w-full" on:click={() => (showHeader = true)} />
-{#if showHeader}
-  <div
-    class="elevation-4 writing-horizontal-tb fixed inset-x-0 top-0 z-10 w-full"
-    transition:fly|local={{ y: -300, easing: quintInOut }}
-    use:clickOutside={() => (showHeader = false)}
-  >
-    <BookReaderHeader
-      hasChapterData={!!$sectionData$?.length}
-      hasCustomReadingPoint={!!(
-        ($customReadingPointEnabled$ || isPaginated) &&
-        ((isPaginated && customReadingPointRange) ||
-          (!isPaginated && customReadingPointLeft > -1 && customReadingPointTop > -1))
-      )}
-      showFullscreenButton={fullscreenManager.fullscreenEnabled}
-      autoScrollMultiplier={$multiplier$}
-      {hasBookmarkData}
-      bind:isBookmarkScreen
-      on:tocClick={() => {
-        pauseTracker();
-
-        showHeader = false;
-        tocIsOpen$.next(true);
-      }}
-      on:completeBook={completeBook}
-      on:setCustomReadingPoint={handleSetCustomReadingPoint}
-      on:showCustomReadingPoint={() => {
-        showHeader = false;
-        showCustomReadingPoint = true;
-      }}
-      on:resetCustomReadingPoint={() => {
-        showHeader = false;
-
-        if ($pauseTrackerOnCustomPointChange$) {
-          pauseTracker();
-        }
-
-        if (isPaginated) {
-          customReadingPointRange = undefined;
-        } else if ($verticalMode$) {
-          verticalCustomReadingPosition$.next(100);
-          customReadingPoint = 100;
-        } else {
-          horizontalCustomReadingPosition$.next(0);
-          customReadingPoint = 0;
-        }
-
-        if ($pauseTrackerOnCustomPointChange$) {
-          restartTrackerAfterCharacterChangeOrTime(1000);
-        }
-      }}
-      on:fullscreenClick={onFullscreenClick}
-      on:bookmarkClick={bookmarkPage}
-      on:scrollToBookmarkClick={() => {
-        showHeader = false;
-        scrollToBookmark();
-      }}
-      on:statisticsClick={() => {
-        if ($rawBookData$) {
-          $preFilteredTitlesForStatistics$ = new Set([$rawBookData$.title]);
-        }
-
-        leaveReader(mergeEntries.STATISTICS.routeId, false);
-      }}
-      on:readerImageGalleryClick={() => {
-        showHeader = false;
-        showReaderImageGallery = true;
-      }}
-      on:settingsClick={() => leaveReader(mergeEntries.SETTINGS.routeId, false)}
-      on:domainHintClick={onDomainHintClick}
-      on:bookManagerClick={() => leaveReader(mergeEntries.MANAGE.routeId)}
-    />
-  </div>
-{/if}
+<!-- [hibiki] 顶部工具栏（tap 热区 + BookReaderHeader 浮层）整块删除。
+     所有功能（TOC / 书签 / 全屏 / 退出 / 进度 等）已搬进 Flutter 侧
+     AudiobookSettingsSheet，由播放栏 ⚙（有声书）或右下角 ⚙ FAB
+     （普通 EPUB）召唤；ttu WebView 内不再需要原生的 reader chrome。 -->
 
 {#if $bookData$ && $rawBookData$}
   {#if $statisticsEnabled$}
@@ -1668,74 +1343,10 @@
   </div>
 {/if}
 
-<div
-  tabindex="0"
-  role="button"
-  class="writing-horizontal-tb fixed bottom-0 left-0 z-10 flex h-8 w-full items-center justify-between text-xs leading-none"
-  style:color={$themeOption$?.tooltipTextFontColor}
-  on:click={() => (showFooter = !showFooter)}
-  on:keyup={dummyFn}
->
-  <div class="flex h-full">
-    {#if showTrackerIcon}
-      <div
-        role="button"
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-red-500={$isTrackerPaused$}
-        class:animate-pulse={$isTrackerPaused$ || frozenPosition > -1}
-        use:multiClickHandler={[trackerSingleClickHandler, trackerDblClickHandler]}
-      >
-        <Fa icon={faClock} />
-      </div>
-    {/if}
-    {#if dataToReplicate.length}
-      <div
-        tabindex="0"
-        role="button"
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-red-500={externalStorageErrors > 1}
-        class:animate-pulse={externalStorageErrors > 1 || isReplicating}
-        on:click|stopPropagation={() => {
-          if ($statisticsEnabled$) {
-            wasTrackerPaused = $isTrackerPaused$;
-            isTrackerPaused$.next(true);
-          }
-
-          executeReplication(false).finally(() => {
-            if ($statisticsEnabled$ && !wasTrackerPaused) {
-              isTrackerPaused$.next(false);
-            }
-          });
-        }}
-        on:keyup={dummyFn}
-      >
-        <Fa icon={faCloudBolt} />
-      </div>
-    {/if}
-  </div>
-  {#if showFooter && bookCharCount}
-    {@const currentProgress = `${exploredCharCount} / ${bookCharCount} ${(
-      (exploredCharCount / bookCharCount) *
-      100
-    ).toFixed(2)}%`}
-    <div
-      tabindex="0"
-      role="button"
-      class="writing-horizontal-tb fixed bottom-2 right-2 z-10 text-xs leading-none select-none"
-      style:color={$themeOption$?.tooltipTextFontColor}
-      on:click|stopPropagation={({ target }) => {
-        copyCurrentProgress(currentProgress);
-
-        if (target instanceof HTMLElement) {
-          pulseElement(target, 'add', 0.5, 500);
-        }
-      }}
-      on:keyup={dummyFn}
-    >
-      {currentProgress}
-    </div>
-  {/if}
-</div>
+<!-- [hibiki] 底部进度条（tracker / replicate 图标 + 百分比浮层）整块
+     删除。阅读进度在 Flutter 侧 AudiobookSettingsSheet 的"阅读进度"段
+     显示；statistics tracker / external storage replication 在 hibiki
+     没启用，图标冗余。 -->
 
 {#if bookCompleted}
   <BookCompletionConfetti {confettiWidthModifier} {confettiMaxRuns} {window} />
