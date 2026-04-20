@@ -106,7 +106,9 @@ export const autoPositionOnResize$ = writableBooleanLocalStorageSubject()(
   true
 );
 
-export const avoidPageBreak$ = writableBooleanLocalStorageSubject()('avoidPageBreak', false);
+// [hibiki] default true 替代 hibiki 侧注入的 `p{break-inside:avoid}` CSS。
+// 上游默认 false，hibiki 的 paginated cue 高亮需要这条避免段落跨页被撕裂。
+export const avoidPageBreak$ = writableBooleanLocalStorageSubject()('avoidPageBreak', true);
 
 export const pauseTrackerOnCustomPointChange$ = writableBooleanLocalStorageSubject()(
   'pauseTrackerOnCustomPointChange',
@@ -127,7 +129,11 @@ export const confirmClose$ = writableBooleanLocalStorageSubject()('confirmClose'
 
 export const manualBookmark$ = writableBooleanLocalStorageSubject()('manualBookmark', false);
 
-export const autoBookmark$ = writableBooleanLocalStorageSubject()('autoBookmark', false);
+// [hibiki] default true 替代 hibiki 侧 DOCUMENT_START UserScript 戳
+// `localStorage.setItem('autoBookmark','1')` 的 hack。原因是 ttu bundle
+// 模块顶层 `me()("autoBookmark", !1)` 在 import 时就 getItem 一次做
+// Subject 初值，onLoadStop 再 setItem 已经晚了；改 default 直接规避。
+export const autoBookmark$ = writableBooleanLocalStorageSubject()('autoBookmark', true);
 
 export const pageColumns$ = writableNumberLocalStorageSubject()('pageColumns', 0);
 
