@@ -504,6 +504,8 @@
       __ttuGoToSection?: (n: number) => Promise<void>;
       __ttuCurrentSection?: () => number;
       __ttuSectionCount?: () => number;
+      __ttuGetToc?: () => { label: string; index: number; parent?: string }[];
+      __ttuBookmarkPage?: () => Promise<void>;
     };
 
     w.__ttuGoToSection = (n: number) =>
@@ -532,6 +534,26 @@
 
     w.__ttuCurrentSection = () => currentSectionIndex$.getValue();
     w.__ttuSectionCount = () => sectionList$.getValue().length;
+
+    // [hibiki] PR9: TOC + bookmark 外挂接口。hibiki 侧隐藏了 ttu 原生顶部
+    // 工具栏，把"章节列表 / 添加书签"挪进有声书播放栏的设置面板，需要
+    // 这两个 entry point 给 Dart 桥接层调。
+    //
+    // __ttuGetToc: 扁平的 Section 列表，index 对齐 sectionList$ 里的序号
+    // （=__ttuGoToSection 接受的参数）。label 缺失时退回 reference，避免
+    // UI 显示空字符串。parent 供 Dart 侧构造父子章节缩进。
+    //
+    // __ttuBookmarkPage: 直接调内部的 bookmarkPage() —— 已经处理 paginated
+    // vs continuous 分支、selection 化书签、database.putBookmark 落库，外部
+    // 重复这套逻辑没意义。Promise 透传给调用方 await 以便 toast 反馈。
+    w.__ttuGetToc = () =>
+      sectionList$.getValue().map((s, i) => ({
+        label: s.label || s.reference,
+        index: i,
+        parent: s.parentChapter
+      }));
+
+    w.__ttuBookmarkPage = () => bookmarkPage();
 
     // [hibiki] PR8b: section 每次变化外发一条 console 消息，Flutter 的
     // onConsoleMessage 据此区分"系统触发 vs 用户翻页"。auto 字段来自
@@ -567,6 +589,8 @@
       delete w.__ttuGoToSection;
       delete w.__ttuCurrentSection;
       delete w.__ttuSectionCount;
+      delete w.__ttuGetToc;
+      delete w.__ttuBookmarkPage;
     };
   });
 
