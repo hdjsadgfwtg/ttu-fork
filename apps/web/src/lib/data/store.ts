@@ -157,7 +157,7 @@ export const autoPositionOnResize$ = writableBooleanLocalStorageSubject()(
   true
 );
 
-export const avoidPageBreak$ = writableBooleanLocalStorageSubject()('avoidPageBreak', false);
+export const avoidPageBreak$ = writableBooleanLocalStorageSubject()('avoidPageBreak', true);
 
 export const pauseTrackerOnCustomPointChange$ = writableBooleanLocalStorageSubject()(
   'pauseTrackerOnCustomPointChange',

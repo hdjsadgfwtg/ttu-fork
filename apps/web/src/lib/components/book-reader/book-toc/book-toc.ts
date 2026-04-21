@@ -13,6 +13,9 @@ export const sectionProgress$ = new Subject<Map<string, SectionWithProgress>>();
 export const nextChapter$ = new Subject<string>();
 export const tocIsOpen$ = new Subject<boolean>();
 
+export const currentSectionIndex$ = new BehaviorSubject<number>(-1);
+export const sectionRenderCompleteGlobal$ = new Subject<number>();
+
 export type SectionWithProgress = Section & {
   progress: number;
 };

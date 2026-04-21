@@ -35,5 +35,7 @@ export interface PageManager {
 
   prevPage: () => void;
 
+  scrollTo: (scrollPos: number, isUser?: boolean) => void;
+
   updateSectionDataByOffset: (offset: number) => void;
 }

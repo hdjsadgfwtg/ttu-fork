@@ -108,10 +108,12 @@
   } from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker';
   import BookReadingTracker from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker.svelte';
   import {
+    currentSectionIndex$,
     getChapterData,
     nextChapter$,
     sectionList$,
     sectionProgress$,
+    sectionRenderCompleteGlobal$,
     tocIsOpen$,
     type SectionWithProgress
   } from '$lib/components/book-reader/book-toc/book-toc';
@@ -357,6 +359,7 @@
       if (!rawBookData) return EMPTY;
 
       sectionList$.next(rawBookData.sections || []);
+      currentSectionIndex$.next(-1);
 
       return loadBookData(
         rawBookData,
@@ -584,6 +587,172 @@
     if (dismissDialogs) {
       dialogManager.dialogs$.next([]);
     }
+  });
+
+  onMount(() => {
+    const w = window as unknown as {
+      __ttuGoToSection?: (n: number) => Promise<void>;
+      __ttuCurrentSection?: () => number;
+      __ttuSectionCount?: () => number;
+      __ttuGetToc?: () => { label: string; index: number; parent?: string }[];
+      __ttuBookmarkPage?: () => Promise<void>;
+      __ttuScrollToCharOffset?: (sectionIndex: number, charOffset: number) => Promise<void>;
+      __ttuGetColumnGap?: () => number;
+      __ttuScrollToPos?: (pos: number) => void;
+    };
+
+    w.__ttuGoToSection = (n: number) =>
+      new Promise<void>((resolve, reject) => {
+        const list = sectionList$.getValue();
+        if (n < 0 || n >= list.length) {
+          reject(new RangeError(`section ${n} out of range [0, ${list.length})`));
+          return;
+        }
+        const ref = list[n].reference;
+        let done = false;
+        const sub = sectionRenderCompleteGlobal$.pipe(take(1)).subscribe(() => {
+          if (done) return;
+          done = true;
+          clearTimeout(navTimer);
+          resolve();
+        });
+        const navTimer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          sub.unsubscribe();
+          reject(new Error(`__ttuGoToSection(${n}) timed out`));
+        }, 5000);
+        nextChapter$.next(ref);
+      });
+
+    w.__ttuCurrentSection = () => currentSectionIndex$.getValue();
+    w.__ttuSectionCount = () => sectionList$.getValue().length;
+
+    w.__ttuGetToc = () =>
+      sectionList$.getValue().map((s, i) => ({
+        label: s.label || s.reference,
+        index: i,
+        parent: s.parentChapter
+      }));
+
+    w.__ttuBookmarkPage = () => bookmarkPage();
+
+    w.__ttuScrollToCharOffset = (sectionIndex: number, charOffset: number) =>
+      new Promise<void>((resolve, reject) => {
+        const list = sectionList$.getValue();
+        if (sectionIndex < 0 || sectionIndex >= list.length) {
+          reject(new RangeError(`section ${sectionIndex} out of range [0, ${list.length})`));
+          return;
+        }
+        if (!Number.isFinite(charOffset) || charOffset < 0) {
+          reject(new RangeError(`charOffset ${charOffset} must be a non-negative number`));
+          return;
+        }
+        const section = list[sectionIndex];
+        const startChar = (section.startCharacter as number | undefined) ?? 0;
+        const targetExploredCharCount = startChar + charOffset;
+        const targetRef = section.reference;
+
+        let done = false;
+        const finish = (fn: () => void) => {
+          if (done) return;
+          done = true;
+          fn();
+        };
+
+        const doScroll = () => {
+          if (!bookmarkManager) {
+            finish(() => reject(new Error('bookmarkManager not ready')));
+            return;
+          }
+          try {
+            bookmarkManager.scrollToBookmark({
+              dataId: 0,
+              exploredCharCount: targetExploredCharCount,
+              progress: 0,
+              lastBookmarkModified: Date.now()
+            });
+            requestAnimationFrame(() => finish(resolve));
+          } catch (e) {
+            finish(() => reject(e));
+          }
+        };
+
+        const timeoutId = setTimeout(() => {
+          finish(() =>
+            reject(new Error(`__ttuScrollToCharOffset(${sectionIndex}, ${charOffset}) timed out`))
+          );
+        }, 5000);
+
+        const current = currentSectionIndex$.getValue();
+        if (current === sectionIndex) {
+          clearTimeout(timeoutId);
+          doScroll();
+          return;
+        }
+
+        const sub = sectionRenderCompleteGlobal$
+          .pipe(
+            filter((i) => i === sectionIndex),
+            take(1)
+          )
+          .subscribe(() => {
+            clearTimeout(timeoutId);
+            sub.unsubscribe();
+            doScroll();
+          });
+
+        nextChapter$.next(targetRef);
+      });
+
+    w.__ttuGetColumnGap = () => {
+      try {
+        const container = document.querySelector('.book-content-container');
+        if (!container) return 0;
+        const cs = getComputedStyle(container);
+        const n = parseFloat(cs.columnGap);
+        return Number.isFinite(n) ? n : 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    w.__ttuScrollToPos = (pos: number) => {
+      pageManager?.scrollTo(pos, false);
+    };
+
+    const sectionChangeSub = currentSectionIndex$.pipe(skip(1)).subscribe((idx) => {
+      if (idx < 0) return;
+      const navFlags = window as unknown as {
+        __sasayakiAutoNav?: boolean;
+        __sasayakiRequestNav?: unknown;
+        __hoshiAutoScrollInFlight?: boolean;
+      };
+      if (navFlags.__sasayakiRequestNav === undefined) {
+        return;
+      }
+      const autoFlag =
+        navFlags.__sasayakiAutoNav === true || navFlags.__hoshiAutoScrollInFlight === true;
+      console.log(
+        JSON.stringify({
+          'hibiki-message-type': 'sectionChanged',
+          sectionIndex: idx,
+          auto: autoFlag
+        })
+      );
+    });
+
+    return () => {
+      sectionChangeSub.unsubscribe();
+      delete w.__ttuGoToSection;
+      delete w.__ttuCurrentSection;
+      delete w.__ttuSectionCount;
+      delete w.__ttuGetToc;
+      delete w.__ttuBookmarkPage;
+      delete w.__ttuScrollToCharOffset;
+      delete w.__ttuGetColumnGap;
+      delete w.__ttuScrollToPos;
+    };
   });
 
   function handleUnload(event: BeforeUnloadEvent) {
@@ -1578,83 +1747,6 @@
 
 {$collectReaderImageGallerySpoilerToggles$ ?? ''}
 {$handleUpdateImageGalleryPictureSpoilers$ ?? ''}
-<button class="fixed inset-x-0 top-0 z-10 h-8 w-full" on:click={() => (showHeader = true)} />
-{#if showHeader}
-  <div
-    class="elevation-4 writing-horizontal-tb fixed inset-x-0 top-0 z-10 w-full"
-    transition:fly|local={{ y: -300, easing: quintInOut }}
-    use:clickOutside={() => (showHeader = false)}
-  >
-    <BookReaderHeader
-      hasChapterData={!!$sectionData$?.length}
-      hasText={!!bookCharCount}
-      hasCustomReadingPoint={!!(
-        ($customReadingPointEnabled$ || isPaginated) &&
-        ((isPaginated && customReadingPointRange) ||
-          (!isPaginated && customReadingPointLeft > -1 && customReadingPointTop > -1))
-      )}
-      showFullscreenButton={fullscreenManager.fullscreenEnabled}
-      autoScrollMultiplier={$multiplier$}
-      {hasBookmarkData}
-      bind:isBookmarkScreen
-      on:tocClick={() => {
-        pauseTracker();
-
-        showHeader = false;
-        tocIsOpen$.next(true);
-      }}
-      on:jumpClick={handleJump}
-      on:completeBook={completeBook}
-      on:setCustomReadingPoint={handleSetCustomReadingPoint}
-      on:showCustomReadingPoint={() => {
-        showHeader = false;
-        showCustomReadingPoint = true;
-      }}
-      on:resetCustomReadingPoint={() => {
-        showHeader = false;
-
-        if ($pauseTrackerOnCustomPointChange$) {
-          pauseTracker();
-        }
-
-        if (isPaginated) {
-          customReadingPointRange = undefined;
-        } else if ($verticalMode$) {
-          verticalCustomReadingPosition$.next(100);
-          customReadingPoint = 100;
-        } else {
-          horizontalCustomReadingPosition$.next(0);
-          customReadingPoint = 0;
-        }
-
-        if ($pauseTrackerOnCustomPointChange$) {
-          restartTrackerAfterCharacterChangeOrTime(1000);
-        }
-      }}
-      on:fullscreenClick={onFullscreenClick}
-      on:bookmarkClick={bookmarkPage}
-      on:scrollToBookmarkClick={() => {
-        showHeader = false;
-        scrollToBookmark();
-      }}
-      on:statisticsClick={() => {
-        if ($rawBookData$) {
-          $preFilteredTitlesForStatistics$ = new Set([$rawBookData$.title]);
-        }
-
-        leaveReader(mergeEntries.STATISTICS.routeId, false);
-      }}
-      on:readerImageGalleryClick={() => {
-        showHeader = false;
-        showReaderImageGallery = true;
-      }}
-      on:settingsClick={() => leaveReader(mergeEntries.SETTINGS.routeId, false)}
-      on:domainHintClick={onDomainHintClick}
-      on:bookManagerClick={() => leaveReader(mergeEntries.MANAGE.routeId)}
-    />
-  </div>
-{/if}
-
 {#if $bookData$ && $rawBookData$}
   {#if $statisticsEnabled$}
     <BookReadingTracker
@@ -1807,90 +1899,6 @@
     <Fa icon={faSpinner} spin />
   </div>
 {/if}
-
-<div
-  id="ttu-page-footer"
-  tabindex="0"
-  role="button"
-  class="writing-horizontal-tb fixed bottom-0 left-0 z-10 flex h-8 w-full items-center justify-between text-xs leading-none"
-  style:color={$themeOption$?.tooltipTextFontColor}
-  on:click={() => (showFooter = !showFooter)}
-  on:keyup={dummyFn}
->
-  <div class="flex h-full">
-    {#if showTrackerIcon}
-      <div
-        role="button"
-        title="Click to open Tracker Menu or Double Click to toggle Tracker"
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-red-500={$isTrackerPaused$}
-        class:animate-pulse={frozenPosition > -1}
-        use:multiClickHandler={[trackerSingleClickHandler, trackerDblClickHandler]}
-      >
-        <Fa icon={$isTrackerPaused$ ? faPlay : faPause} />
-      </div>
-    {/if}
-    {#if dataToReplicate.length}
-      <div
-        tabindex="0"
-        role="button"
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-red-500={externalStorageErrors > 1}
-        class:animate-pulse={externalStorageErrors > 1 || isReplicating}
-        on:click|stopPropagation={() => {
-          if ($statisticsEnabled$) {
-            wasTrackerPaused = $isTrackerPaused$;
-            isTrackerPaused$.next(true);
-          }
-
-          executeReplication(false).finally(() => {
-            if ($statisticsEnabled$ && !wasTrackerPaused) {
-              isTrackerPaused$.next(false);
-            }
-          });
-        }}
-        on:keyup={dummyFn}
-      >
-        <Fa icon={faCloudBolt} />
-      </div>
-    {/if}
-  </div>
-  {#if showFooter && bookCharCount}
-    {@const currentProgress = [
-      $showCharacterCounter$ ? `${exploredCharCount} / ${bookCharCount}` : '',
-      $showPercentage$ ? `${((exploredCharCount / bookCharCount) * 100).toFixed(2)}%` : '',
-      $showFooterChapterCharacterCounter$ || $showFooterChapterPercentage$ ? 'T' : ''
-    ]
-      .filter(Boolean)
-      .join(' ')}
-    <div
-      tabindex="0"
-      role="button"
-      title="Click to copy Progress"
-      class="writing-horizontal-tb fixed bottom-2 right-2 z-10 text-xs leading-none select-none whitespace-pre"
-      class:invisible={!$showCharacterCounter$ &&
-        !$showPercentage$ &&
-        !$showFooterChapterCharacterCounter$ &&
-        !$showFooterChapterPercentage$}
-      style:color={$themeOption$?.tooltipTextFontColor}
-      on:click|stopPropagation={({ target }) => {
-        if (!$showCharacterCounter$ && !$showPercentage$) {
-          return;
-        }
-
-        copyCurrentProgress(currentProgress.replace(/ T$/, ''));
-
-        if (target instanceof HTMLElement) {
-          pulseElement(target.parentElement || target, 'add', 0.5, 500);
-        }
-      }}
-      on:keyup={dummyFn}
-    >
-      <span class="mr-4" class:invisible={!footerChapterProgress}>{footerChapterProgress}</span>
-      <span class:invisible={!$showCharacterCounter$ && !$showPercentage$}>{currentProgress}</span>
-    </div>
-  {/if}
-</div>
 
 {#if bookCompleted}
   <BookCompletionConfetti {confettiWidthModifier} {confettiMaxRuns} {window} />

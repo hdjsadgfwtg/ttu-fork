@@ -1,9 +1,11 @@
 <script lang="ts">
   import { browser } from '$app/environment';
   import {
+    currentSectionIndex$,
     nextChapter$,
     sectionList$,
     sectionProgress$,
+    sectionRenderCompleteGlobal$,
     type SectionWithProgress
   } from '$lib/components/book-reader/book-toc/book-toc';
   import HtmlRenderer from '$lib/components/html-renderer.svelte';
@@ -534,6 +536,22 @@
 
     willNavigate = false;
     sectionProgress$.next(sectionData);
+
+    {
+      const list = sectionList$.getValue();
+      let viewportIdx = -1;
+      for (let i = 0; i < list.length; i += 1) {
+        const ref = list[i].reference;
+        const entry = sectionData.get(ref);
+        if (entry !== undefined) {
+          viewportIdx = i;
+          if (entry.progress < 100) break;
+        }
+      }
+      if (viewportIdx >= 0 && viewportIdx !== currentSectionIndex$.getValue()) {
+        currentSectionIndex$.next(viewportIdx);
+      }
+    }
   }
 
   function onWheel(ev: WheelEvent) {
@@ -617,6 +635,15 @@
       : targetElement;
 
     willNavigate = true;
+
+    {
+      const list = sectionList$.getValue();
+      const idx = list.findIndex((s) => s.reference === chapterId);
+      if (idx > -1) {
+        currentSectionIndex$.next(idx);
+        requestAnimationFrame(() => sectionRenderCompleteGlobal$.next(idx));
+      }
+    }
 
     const rect = targetElement.getBoundingClientRect();
 

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { browser } from '$app/environment';
-  import { nextChapter$ } from '$lib/components/book-reader/book-toc/book-toc';
+  import {
+    currentSectionIndex$,
+    nextChapter$,
+    sectionRenderCompleteGlobal$
+  } from '$lib/components/book-reader/book-toc/book-toc';
   import HtmlRenderer from '$lib/components/html-renderer.svelte';
   import type { BooksDbBookmarkData } from '$lib/data/database/books-db/versions/books-db';
   import { SECTION_CHANGE } from '$lib/data/events';
@@ -240,8 +244,13 @@
       currentSectionId = section?.id.startsWith('ttu-') ? section.id : '';
 
       sectionRenderComplete$.next(sectionIndex);
+      sectionRenderCompleteGlobal$.next(sectionIndex);
     }
   }
+
+  sectionIndex$.pipe(takeUntil(destroy$)).subscribe((i) => {
+    currentSectionIndex$.next(i);
+  });
 
   $: {
     if (calculator && concretePageManager) {
