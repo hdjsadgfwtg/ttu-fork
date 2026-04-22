@@ -79,7 +79,7 @@ export const fontSize$ = writableNumberLocalStorageSubject()('fontSize', 20);
 export const lineHeight$ = writableNumberLocalStorageSubject()('lineHeight', 1.65);
 export const textIndentation$ = writableNumberLocalStorageSubject()('textIndentation', 0);
 export const textMarginValue$ = writableNumberLocalStorageSubject()('textMarginValue', 0);
-export const hideSpoilerImage$ = writableBooleanLocalStorageSubject()('hideSpoilerImage', true);
+export const hideSpoilerImage$ = writableBooleanLocalStorageSubject()('hideSpoilerImage', false);
 export const hideSpoilerImageMode$ = writableStringLocalStorageSubject<BlurMode>()(
   'hideSpoilerImageMode',
   BlurMode.AFTER_TOC
@@ -511,3 +511,36 @@ export const isOnline$ = writableSubject<boolean>(true);
 export const skipKeyDownListener$ = writableSubject<boolean>(false);
 
 export const userFonts$ = writableArrayLocalStorageSubject<UserFont>()('userfonts', []);
+
+if (browser) {
+  (window as any).__ttuReaderSettings = {
+    get() {
+      return {
+        fontSize: fontSize$.getValue(),
+        lineHeight: lineHeight$.getValue(),
+        writingMode: writingMode$.getValue(),
+        viewMode: viewMode$.getValue(),
+        theme: theme$.getValue(),
+        hideFurigana: hideFurigana$.getValue(),
+        fontFamilyGroupOne: fontFamilyGroupOne$.getValue(),
+        fontFamilyGroupTwo: fontFamilyGroupTwo$.getValue()
+      };
+    },
+    set(key: string, value: any) {
+      const subjects: Record<string, any> = {
+        fontSize: fontSize$,
+        lineHeight: lineHeight$,
+        writingMode: writingMode$,
+        viewMode: viewMode$,
+        theme: theme$,
+        hideFurigana: hideFurigana$,
+        fontFamilyGroupOne: fontFamilyGroupOne$,
+        fontFamilyGroupTwo: fontFamilyGroupTwo$
+      };
+      const subject = subjects[key];
+      if (subject) {
+        subject.next(value);
+      }
+    }
+  };
+}
