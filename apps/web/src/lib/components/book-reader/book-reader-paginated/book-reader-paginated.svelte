@@ -659,9 +659,14 @@
     }
   }
 
+  let lastSwipeTime = 0;
+
   function onSwipe(ev: CustomEvent<{ direction: 'top' | 'right' | 'left' | 'bottom' }>) {
     if (!concretePageManager || $skipKeyDownListener$) return;
     if (ev.detail.direction !== 'left' && ev.detail.direction !== 'right') return;
+    const now = Date.now();
+    if (now - lastSwipeTime < 300) return;
+    lastSwipeTime = now;
     const swipeLeft = ev.detail.direction === 'left';
     const nextPage = verticalMode ? !swipeLeft : swipeLeft;
     concretePageManager.flipPage(nextPage ? 1 : -1);
