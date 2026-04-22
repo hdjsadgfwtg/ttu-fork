@@ -250,6 +250,7 @@
 
   sectionIndex$.pipe(takeUntil(destroy$)).subscribe((i) => {
     currentSectionIndex$.next(i);
+    preloadAdjacentSectionImages(i);
   });
 
   $: {
@@ -373,6 +374,34 @@
     );
   }
   /** Experimental Code - May be removed or changed any time without warning */
+
+  const preloadedSections = new Set<number>();
+
+  function preloadAdjacentSectionImages(currentIndex: number) {
+    for (const idx of [currentIndex - 1, currentIndex + 1]) {
+      if (idx < 0 || idx >= sections.length || preloadedSections.has(idx)) continue;
+      preloadedSections.add(idx);
+
+      const section = sections[idx];
+      const imgs = section.querySelectorAll('img');
+      imgs.forEach((img) => {
+        if (img.src) {
+          const preload = new Image();
+          preload.src = img.src;
+        }
+      });
+
+      const svgImages = section.querySelectorAll('image');
+      svgImages.forEach((img) => {
+        const href =
+          img.getAttribute('href') || img.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        if (href) {
+          const preload = new Image();
+          preload.src = href;
+        }
+      });
+    }
+  }
 
   onDestroy(() => {
     document.removeEventListener('ttu-action', handleAction, false);
@@ -560,7 +589,9 @@
       bookmarkData.then((data) => {
         if (!data || !bookmarkManager) return;
         exploredCharCount = data.exploredCharCount || 0;
-        bookmarkManager.scrollToBookmark(data);
+        if (!(window as any).__hoshiManagesPosition) {
+          bookmarkManager.scrollToBookmark(data);
+        }
       });
     } else {
       bookmarkData.then(updateBookmarkScreen);

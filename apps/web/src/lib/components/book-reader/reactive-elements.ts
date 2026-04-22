@@ -4,23 +4,11 @@
  * All rights reserved.
  */
 
-import {
-  NEVER,
-  filter,
-  fromEvent,
-  merge,
-  race,
-  switchMap,
-  take,
-  takeUntil,
-  tap,
-  throttleTime,
-  timer
-} from 'rxjs';
+import { NEVER, filter, fromEvent, merge, switchMap, take, takeUntil, tap } from 'rxjs';
+import { showImageLightbox } from './image-lightbox';
 
 import { FuriganaStyle } from '../../data/furigana-style';
 import { nextChapter$ } from '$lib/components/book-reader/book-toc/book-toc';
-import { pulseElement } from '$lib/functions/range-util';
 import { toggleImageGalleryPictureSpoiler$ } from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
 
 export function reactiveElements(
@@ -37,7 +25,7 @@ export function reactiveElements(
       anchorTagDocumentListener(contentEl),
       rubyTagListener(contentEl, furiganaStyle),
       spoilerImageDocumentListener(contentEl),
-      openImageInNewTab(contentEl, hideSpoilerImage, isExtendedMode)
+      openImageLightbox(contentEl, hideSpoilerImage, isExtendedMode)
     );
 }
 
@@ -110,76 +98,76 @@ function spoilerImageListener(document: Document) {
   };
 }
 
-function openImageInNewTab(
+function openImageLightbox(
   contentEl: HTMLElement,
   hideSpoilerImage: boolean,
   isExtendedMode: boolean
 ) {
+  const selector = `${isExtendedMode ? 'img,' : ''}image`;
+  const elements = [...contentEl.querySelectorAll<HTMLElement>(selector)];
+
   return merge(
-    ...[...contentEl.querySelectorAll<HTMLElement>(`${isExtendedMode ? 'img,' : ''}image`)].map(
-      (elm) => {
-        elm.draggable = false;
+    ...elements.map((elm) => {
+      elm.draggable = false;
+      elm.style.cursor = 'zoom-in';
 
-        return merge(
-          fromEvent(elm, 'contextmenu').pipe(
-            tap((event) => {
-              if (isExtendedMode) {
-                event.preventDefault();
-              }
-            })
-          ),
-          fromEvent(elm, 'pointerdown').pipe(
-            switchMap((event) => {
-              const { clientX, clientY } = event as PointerEvent;
+      return merge(
+        fromEvent(elm, 'contextmenu').pipe(
+          tap((event) => {
+            if (isExtendedMode) {
+              event.preventDefault();
+            }
+          })
+        ),
+        fromEvent<PointerEvent>(elm, 'pointerdown').pipe(
+          switchMap((downEvent) => {
+            const { clientX, clientY } = downEvent;
+            let moved = false;
 
-              return timer(1000).pipe(
-                takeUntil(
-                  race(
-                    fromEvent(elm, 'pointermove').pipe(
-                      throttleTime(200, undefined, { trailing: true }),
-                      filter((event2) => {
-                        const { clientX: newX, clientY: newY } = event2 as PointerEvent;
+            return merge(
+              fromEvent<PointerEvent>(elm, 'pointerup'),
+              fromEvent(elm, 'pointercancel')
+            ).pipe(
+              take(1),
+              tap((upEvent) => {
+                if (moved) return;
+                if (upEvent instanceof PointerEvent) {
+                  const dx = Math.abs(upEvent.clientX - clientX);
+                  const dy = Math.abs(upEvent.clientY - clientY);
+                  if (dx > 10 || dy > 10) return;
+                }
 
-                        return Math.abs(clientX - newX) > 5 || Math.abs(clientY - newY) > 5;
-                      })
-                    ),
-                    fromEvent(elm, 'pointerup'),
-                    fromEvent(elm, 'pointercancel')
-                  )
+                if (
+                  hideSpoilerImage &&
+                  !elm.classList.contains('ttu-unspoilered') &&
+                  elm.closest('span[data-ttu-spoiler-img]')
+                ) {
+                  return;
+                }
+
+                const src = elm.getAttribute('src') || elm.getAttribute('href');
+                if (src) {
+                  showImageLightbox(src);
+                }
+              }),
+              takeUntil(
+                fromEvent<PointerEvent>(elm, 'pointermove').pipe(
+                  filter((moveEvent) => {
+                    const dx = Math.abs(moveEvent.clientX - clientX);
+                    const dy = Math.abs(moveEvent.clientY - clientY);
+                    if (dx > 10 || dy > 10) {
+                      moved = true;
+                      return true;
+                    }
+                    return false;
+                  })
                 )
-              );
-            }),
-            filter(
-              () =>
-                !hideSpoilerImage ||
-                elm.classList.contains('ttu-unspoilered') ||
-                !elm.closest('span[data-ttu-spoiler-img]')
-            ),
-            switchMap(() => {
-              pulseElement(
-                elm.parentElement && elm.tagName.toLowerCase() === 'image'
-                  ? elm.parentElement
-                  : elm,
-                'add',
-                0.5,
-                500
-              );
-
-              return merge(fromEvent(elm, 'pointerup'), fromEvent(elm, 'pointercancel')).pipe(
-                take(1),
-                tap(() => {
-                  const src = elm.getAttribute('src') || elm.getAttribute('href');
-
-                  if (src) {
-                    window.open(src, '_blank');
-                  }
-                })
-              );
-            })
-          )
-        );
-      }
-    )
+              )
+            );
+          })
+        )
+      );
+    })
   );
 }
 
