@@ -80,6 +80,10 @@ export class PageManagerPaginated implements PageManager {
     const offset = viewportSize + this.pageGap;
     const isUser = true;
 
+    console.log(
+      `[hibiki-debug] flipPage(${multiplier}) width=${this.width} height=${this.height} gap=${this.pageGap} offset=${offset} scrollSize=${this.scrollEl[scrollSizeProp]} virtualPos=${this.virtualScrollPos$.getValue()} translateX=${this.translateX} verticalMode=${this.verticalMode}`
+    );
+
     if (this.translateX) {
       const clearTranslateX = () => {
         this.contentEl.style.removeProperty('transform');
@@ -187,7 +191,11 @@ export class PageManagerPaginated implements PageManager {
 
   private scrollToPos(pos: number, isUser: boolean) {
     this.virtualScrollPos$.next(pos);
-    this.scrollEl.scrollTo({ [this.verticalMode ? 'top' : 'left']: pos });
+    if (this.verticalMode) {
+      this.scrollEl.scrollTo({ top: pos, left: 0 });
+    } else {
+      this.scrollEl.scrollTo({ left: pos, top: 0 });
+    }
     this.pageChange$.next(isUser);
   }
 
