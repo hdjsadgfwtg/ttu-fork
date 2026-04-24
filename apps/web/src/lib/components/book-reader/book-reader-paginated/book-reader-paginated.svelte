@@ -415,6 +415,7 @@
   combineLatest([width$, height$])
     .pipe(
       skip(1),
+      debounceTime(100),
       switchMap(() => sectionReady$.pipe(take(1))),
       takeUntil(destroy$)
     )

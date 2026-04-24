@@ -2,6 +2,7 @@
   import {
     auditTime,
     debounceTime,
+    distinctUntilChanged,
     EMPTY,
     filter,
     fromEvent,
@@ -340,7 +341,7 @@
   const leaveIfBookMissing$ = rawBookData$.pipe(
     tap((data) => {
       if (!data) {
-        goto(`${pagePath}${mergeEntries.MANAGE.routeId}`);
+        goto(`${pagePath}/b`);
       }
     }),
     reduceToEmptyString()
@@ -378,13 +379,15 @@
 
   const containerViewportWidth$ = resize$.pipe(
     startWith(0),
-    map(() => visualViewport?.width || 0),
+    map(() => Math.round(visualViewport?.width || 0)),
+    distinctUntilChanged(),
     takeWhenBrowser()
   );
 
   const containerViewportHeight$ = resize$.pipe(
     startWith(0),
-    map(() => visualViewport?.height || 0),
+    map(() => Math.round(visualViewport?.height || 0)),
+    distinctUntilChanged(),
     takeWhenBrowser()
   );
 
@@ -599,6 +602,11 @@
       __ttuScrollToCharOffset?: (sectionIndex: number, charOffset: number) => Promise<void>;
       __ttuGetColumnGap?: () => number;
       __ttuScrollToPos?: (pos: number) => void;
+      __ttuWrapCueSpans?: (
+        cuesJson: string | Array<{ key: string; ns: number; ne: number; t: string }>,
+        skipFn: (c: number) => boolean
+      ) => { applied: number; total: number; mapSize: number };
+      __ttuClearCueSpans?: () => void;
     };
 
     w.__ttuGoToSection = (n: number) =>
@@ -721,6 +729,201 @@
       pageManager?.scrollTo(pos, false);
     };
 
+    w.__ttuClearCueSpans = () => {
+      const cueMap = (window as any).__hoshiSasayakiCueMap as Map<string, HTMLSpanElement[]> | null;
+      if (cueMap) {
+        const seen = new Set<Node>();
+        const parents: Node[] = [];
+        for (const spans of cueMap.values()) {
+          for (const span of spans) {
+            const parent = span.parentNode;
+            if (!parent) continue;
+            while (span.firstChild) parent.insertBefore(span.firstChild, span);
+            parent.removeChild(span);
+            if (!seen.has(parent)) {
+              seen.add(parent);
+              parents.push(parent);
+            }
+          }
+        }
+        for (const p of parents) {
+          try {
+            p.normalize();
+          } catch {
+            /* noop */
+          }
+        }
+      }
+      (window as any).__hoshiSasayakiCueMap = null;
+    };
+
+    w.__ttuWrapCueSpans = (cuesJson, skipFn) => {
+      let cues: Array<{ key: string; ns: number; ne: number; t: string }>;
+      try {
+        cues = typeof cuesJson === 'string' ? JSON.parse(cuesJson) : cuesJson;
+      } catch {
+        return { applied: 0, total: 0, mapSize: 0 };
+      }
+      if (!Array.isArray(cues) || cues.length === 0) {
+        return { applied: 0, total: cues?.length ?? 0, mapSize: 0 };
+      }
+
+      const root =
+        document.querySelector('.book-content-container') ||
+        document.querySelector('.book-content');
+      if (!root || (root.textContent?.length ?? 0) < 80) {
+        return { applied: 0, total: cues.length, mapSize: 0 };
+      }
+
+      w.__ttuClearCueSpans!();
+      const cueMap = new Map<string, HTMLSpanElement[]>();
+      (window as any).__hoshiSasayakiCueMap = cueMap;
+
+      // 1. Walk live DOM, build normChar → (node, charIdx) map
+      const fbNodes: Text[] = [];
+      const fbMap: [number, number][] = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode(n) {
+          let p = n.parentNode;
+          while (p && p !== root) {
+            const tag = (p as Element).nodeName?.toLowerCase();
+            if (tag === 'rt' || tag === 'rp') return NodeFilter.FILTER_REJECT;
+            p = p.parentNode;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      let tn: Text | null;
+      while ((tn = walker.nextNode() as Text | null)) {
+        const ti = fbNodes.length;
+        fbNodes.push(tn);
+        const text = tn.nodeValue || '';
+        for (let i = 0; i < text.length; ) {
+          const c = text.codePointAt(i)!;
+          const cw = c > 0xffff ? 2 : 1;
+          if (!skipFn(c)) {
+            for (let u = 0; u < cw; u++) fbMap.push([ti, i + u]);
+          }
+          i += cw;
+        }
+      }
+
+      // 2. Build DOM normalized string, realign cues with monotonic cursor
+      const chars: string[] = [];
+      for (const [ni, ci] of fbMap) {
+        chars.push((fbNodes[ni].nodeValue || '').charAt(ci));
+      }
+      const domNormStr = chars.join('');
+
+      function stripSkippable(s: string): string {
+        let out = '';
+        for (let i = 0; i < s.length; ) {
+          const c = s.codePointAt(i)!;
+          const cw = c > 0xffff ? 2 : 1;
+          if (!skipFn(c)) out += String.fromCodePoint(c);
+          i += cw;
+        }
+        return out;
+      }
+
+      cues.sort((a, b) => (a.ns !== b.ns ? a.ns - b.ns : (a.ne || 0) - (b.ne || 0)));
+
+      let cursor = 0;
+      for (const cue of cues) {
+        const rawText = cue.t || '';
+        if (rawText.length === 0) continue;
+        const nt = stripSkippable(rawText);
+        if (nt.length === 0) continue;
+        const found = domNormStr.indexOf(nt, cursor);
+        if (found >= 0) {
+          cue.ns = found;
+          cue.ne = found + nt.length;
+          cursor = found + nt.length;
+        }
+      }
+
+      // 3. Build per-cue segments (normChar range → node/char segments)
+      interface Seg {
+        nodeIdx: number;
+        startChar: number;
+        endChar: number;
+      }
+      const perCue: { key: string; segs: Seg[] }[] = [];
+      for (const cue of cues) {
+        const ns = cue.ns | 0;
+        const ne = cue.ne | 0;
+        if (ne <= ns || ns < 0 || ne > fbMap.length) continue;
+        const segs: Seg[] = [];
+        let curNode = -1;
+        let curStart = -1;
+        let curEnd = -1;
+        let ok = true;
+        for (let k = ns; k < ne; k++) {
+          const m = fbMap[k];
+          if (!m) {
+            ok = false;
+            break;
+          }
+          if (m[0] !== curNode) {
+            if (curNode !== -1)
+              segs.push({ nodeIdx: curNode, startChar: curStart, endChar: curEnd + 1 });
+            curNode = m[0];
+            curStart = m[1];
+          }
+          curEnd = m[1];
+        }
+        if (!ok) continue;
+        if (curNode !== -1)
+          segs.push({ nodeIdx: curNode, startChar: curStart, endChar: curEnd + 1 });
+        if (segs.length > 0) perCue.push({ key: cue.key, segs });
+      }
+
+      // 4. Wrap spans in reverse order to preserve text node indices
+      const scrollEl =
+        document.querySelector('.book-content') ||
+        document.scrollingElement ||
+        document.documentElement;
+      const savedTop = scrollEl?.scrollTop ?? 0;
+      const savedLeft = scrollEl?.scrollLeft ?? 0;
+
+      let applied = 0;
+      for (let pi = perCue.length - 1; pi >= 0; pi--) {
+        const entry = perCue[pi];
+        const wrappers: HTMLSpanElement[] = [];
+        for (let si = entry.segs.length - 1; si >= 0; si--) {
+          const seg = entry.segs[si];
+          const node = fbNodes[seg.nodeIdx];
+          if (!node?.parentNode) continue;
+          if (seg.startChar >= (node.nodeValue || '').length) continue;
+          try {
+            const r = document.createRange();
+            r.setStart(node, seg.startChar);
+            r.setEnd(node, Math.min(seg.endChar, (node.nodeValue || '').length));
+            const span = document.createElement('span');
+            span.className = 'hoshi-sasayaki-cue';
+            span.setAttribute('data-sasayaki-key', entry.key);
+            span.appendChild(r.extractContents());
+            r.insertNode(span);
+            wrappers.push(span);
+          } catch {
+            /* cross-boundary, skip */
+          }
+        }
+        if (wrappers.length > 0) {
+          wrappers.reverse();
+          cueMap.set(entry.key, wrappers);
+          applied++;
+        }
+      }
+
+      if (scrollEl) {
+        scrollEl.scrollTop = savedTop;
+        scrollEl.scrollLeft = savedLeft;
+      }
+
+      return { applied, total: cues.length, mapSize: cueMap.size };
+    };
+
     const sectionChangeSub = currentSectionIndex$.pipe(skip(1)).subscribe((idx) => {
       if (idx < 0) return;
       const navFlags = window as unknown as {
@@ -752,6 +955,8 @@
       delete w.__ttuScrollToCharOffset;
       delete w.__ttuGetColumnGap;
       delete w.__ttuScrollToPos;
+      delete w.__ttuWrapCueSpans;
+      delete w.__ttuClearCueSpans;
     };
   });
 
