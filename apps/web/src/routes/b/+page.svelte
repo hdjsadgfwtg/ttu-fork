@@ -373,9 +373,16 @@
     shareReplay({ refCount: true, bufferSize: 1 })
   );
 
-  const resize$ = iffBrowser(() =>
-    visualViewport ? fromEvent(visualViewport, 'resize') : of()
-  ).pipe(share());
+  const resize$ = iffBrowser(() => {
+    const vpResize$ = visualViewport ? fromEvent(visualViewport, 'resize') : EMPTY;
+    const becameVisible$ = fromEvent(document, 'visibilitychange').pipe(
+      filter(() => document.visibilityState === 'visible')
+    );
+    return merge(vpResize$, becameVisible$);
+  }).pipe(
+    filter(() => document.visibilityState === 'visible'),
+    share()
+  );
 
   const containerViewportWidth$ = resize$.pipe(
     startWith(0),
