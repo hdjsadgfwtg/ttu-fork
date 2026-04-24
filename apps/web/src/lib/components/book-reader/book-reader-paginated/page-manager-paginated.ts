@@ -201,6 +201,7 @@ export class PageManagerPaginated implements PageManager {
 
   private translateXToPos(pos: number, isUser: boolean) {
     this.virtualScrollPos$.next(-pos);
+    this.scrollEl.scrollTo({ left: 0, top: 0 });
     this.contentEl.style.transform = `translateX(${pos}px)`;
     this.translateX = pos;
     this.pageChange$.next(isUser);

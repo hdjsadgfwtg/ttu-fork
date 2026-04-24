@@ -472,6 +472,9 @@
 
   currentSection$.pipe(distinctUntilChanged(), takeUntil(destroy$)).subscribe(() => {
     allowDisplay = false;
+    if (scrollEl) {
+      scrollEl.scrollTo({ left: 0, top: 0 });
+    }
   });
 
   currentSection$.pipe(takeUntil(destroy$)).subscribe((html) => {
