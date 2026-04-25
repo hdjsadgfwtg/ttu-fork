@@ -103,7 +103,8 @@ export class PageManagerPaginated implements PageManager {
     const minValue = 0;
     const maxValue = this.scrollEl[scrollSizeProp];
     const currentValue = this.virtualScrollPos$.getValue();
-    const newValue = currentValue + offset * multiplier;
+    const currentPage = Math.round(currentValue / offset);
+    const newValue = (currentPage + multiplier) * offset;
     const newValueCeil = Math.ceil(newValue);
 
     if (newValueCeil < minValue) {
@@ -186,6 +187,7 @@ export class PageManagerPaginated implements PageManager {
   }
 
   private scrollToPos(pos: number, isUser: boolean) {
+    pos = Math.round(pos);
     this.virtualScrollPos$.next(pos);
     if (this.verticalMode) {
       this.scrollEl.scrollTo({ top: pos, left: 0 });
