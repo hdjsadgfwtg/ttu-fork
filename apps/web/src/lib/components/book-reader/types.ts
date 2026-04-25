@@ -38,4 +38,22 @@ export interface PageManager {
   scrollTo: (scrollPos: number, isUser?: boolean) => void;
 
   updateSectionDataByOffset: (offset: number) => void;
+
+  readonly stride: number;
+
+  readonly currentPage: number;
+
+  readonly totalPages: number;
+
+  goToPage: (pageIndex: number) => void;
+
+  getPageInfo: () => {
+    currentPage: number;
+    totalPages: number;
+    stride: number;
+    pageGap: number;
+    viewportSize: number;
+    virtualScrollPos: number;
+    verticalMode: boolean;
+  };
 }

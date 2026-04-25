@@ -31,6 +31,34 @@ export class PageManagerContinuous implements PageManager {
     });
   }
 
+  get stride(): number {
+    return 0;
+  }
+
+  get currentPage(): number {
+    return 0;
+  }
+
+  get totalPages(): number {
+    return 1;
+  }
+
+  goToPage() {
+    // no-op for continuous mode
+  }
+
+  getPageInfo() {
+    return {
+      currentPage: 0,
+      totalPages: 1,
+      stride: 0,
+      pageGap: 0,
+      viewportSize: this.verticalMode ? this.window.innerWidth : this.window.innerHeight,
+      virtualScrollPos: 0,
+      verticalMode: this.verticalMode
+    };
+  }
+
   private scrollByPercent(value: number) {
     let windowSize = this.window.innerHeight;
     let scrollSide: 'left' | 'top' = 'top';

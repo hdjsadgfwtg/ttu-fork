@@ -80,10 +80,6 @@ export class PageManagerPaginated implements PageManager {
     const offset = viewportSize + this.pageGap;
     const isUser = true;
 
-    console.log(
-      `[hibiki-debug] flipPage(${multiplier}) width=${this.width} height=${this.height} gap=${this.pageGap} offset=${offset} scrollSize=${this.scrollEl[scrollSizeProp]} virtualPos=${this.virtualScrollPos$.getValue()} translateX=${this.translateX} verticalMode=${this.verticalMode}`
-    );
-
     if (this.translateX) {
       const clearTranslateX = () => {
         this.contentEl.style.removeProperty('transform');
@@ -197,6 +193,42 @@ export class PageManagerPaginated implements PageManager {
       this.scrollEl.scrollTo({ left: pos, top: 0 });
     }
     this.pageChange$.next(isUser);
+  }
+
+  /** stride = viewportSize + pageGap. Single source of truth for hibiki. */
+  get stride(): number {
+    return (this.verticalMode ? this.height : this.width) + this.pageGap;
+  }
+
+  get currentPage(): number {
+    const pos = this.virtualScrollPos$.getValue();
+    const s = this.stride;
+    return s > 0 ? Math.round(pos / s) : 0;
+  }
+
+  get totalPages(): number {
+    const scrollSize = this.scrollEl[this.verticalMode ? 'scrollHeight' : 'scrollWidth'];
+    const s = this.stride;
+    return s > 0 ? Math.max(1, Math.ceil(scrollSize / s)) : 1;
+  }
+
+  goToPage(pageIndex: number) {
+    const s = this.stride;
+    const maxPage = this.totalPages - 1;
+    const clamped = Math.max(0, Math.min(pageIndex, maxPage));
+    this.scrollToPos(clamped * s, false);
+  }
+
+  getPageInfo() {
+    return {
+      currentPage: this.currentPage,
+      totalPages: this.totalPages,
+      stride: this.stride,
+      pageGap: this.pageGap,
+      viewportSize: this.verticalMode ? this.height : this.width,
+      virtualScrollPos: this.virtualScrollPos$.getValue(),
+      verticalMode: this.verticalMode
+    };
   }
 
   private translateXToPos(pos: number, isUser: boolean) {

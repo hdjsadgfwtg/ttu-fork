@@ -609,6 +609,17 @@
       __ttuScrollToCharOffset?: (sectionIndex: number, charOffset: number) => Promise<void>;
       __ttuGetColumnGap?: () => number;
       __ttuScrollToPos?: (pos: number) => void;
+      __ttuGetPageInfo?: () => {
+        currentPage: number;
+        totalPages: number;
+        stride: number;
+        pageGap: number;
+        viewportSize: number;
+        virtualScrollPos: number;
+        verticalMode: boolean;
+      } | null;
+      __ttuGoToPage?: (pageIndex: number) => void;
+      __ttuFlipPage?: (direction: 1 | -1) => void;
       __ttuWrapCueSpans?: (
         cuesJson: string | Array<{ key: string; ns: number; ne: number; t: string }>,
         skipFn: (c: number) => boolean
@@ -734,6 +745,22 @@
 
     w.__ttuScrollToPos = (pos: number) => {
       pageManager?.scrollTo(pos, false);
+    };
+
+    w.__ttuGetPageInfo = () => {
+      return pageManager?.getPageInfo() ?? null;
+    };
+
+    w.__ttuGoToPage = (pageIndex: number) => {
+      pageManager?.goToPage(pageIndex);
+    };
+
+    w.__ttuFlipPage = (direction: 1 | -1) => {
+      if (direction > 0) {
+        pageManager?.nextPage();
+      } else {
+        pageManager?.prevPage();
+      }
     };
 
     w.__ttuClearCueSpans = () => {
@@ -962,6 +989,9 @@
       delete w.__ttuScrollToCharOffset;
       delete w.__ttuGetColumnGap;
       delete w.__ttuScrollToPos;
+      delete w.__ttuGetPageInfo;
+      delete w.__ttuGoToPage;
+      delete w.__ttuFlipPage;
       delete w.__ttuWrapCueSpans;
       delete w.__ttuClearCueSpans;
     };
