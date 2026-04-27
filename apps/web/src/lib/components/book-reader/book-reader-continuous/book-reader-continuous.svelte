@@ -159,6 +159,7 @@
   let bookmarkAdjustment = window.matchMedia('(min-width: 640px)').matches ? '0.5rem' : '0.25rem';
 
   let fontLoadingAdded = false;
+  let fontLoadHandler: (() => void) | null = null;
 
   const scrollFn = browser
     ? horizontalMouseWheel(4, document.documentElement, requestAnimationFrame)
@@ -354,6 +355,10 @@
 
   onDestroy(() => {
     document.removeEventListener('ttu-action', handleAction, false);
+    if (fontLoadHandler) {
+      document.fonts.removeEventListener('loadingdone', fontLoadHandler);
+      fontLoadHandler = null;
+    }
 
     destroy$.next();
     destroy$.complete();
@@ -442,7 +447,9 @@
           }
 
           prevIntendedCharCount = data.exploredCharCount || 0;
-          bookmarkManager.scrollToBookmark(data, customReadingPointScrollOffset);
+          if (!(window as any).__hoshiManagesPosition) {
+            bookmarkManager.scrollToBookmark(data, customReadingPointScrollOffset);
+          }
         })
         .finally(() => {
           if (autoBookmark) {
@@ -601,7 +608,7 @@
     } else if (!fontLoadingAdded) {
       fontLoadingAdded = true;
 
-      const timeout = isStoredFont(fontFamilyGroupOne, $userFonts$) ? 30000 : 10000;
+      const timeout = isStoredFont(fontFamilyGroupOne, $userFonts$) ? 10000 : 3000;
       const fontLoadTimer = setTimeout(() => {
         if (!contentEl) {
           return;
@@ -611,13 +618,17 @@
         dispatch('contentChange', contentEl);
       }, timeout);
 
-      document.fonts.addEventListener('loadingdone', () => {
+      if (fontLoadHandler) {
+        document.fonts.removeEventListener('loadingdone', fontLoadHandler);
+      }
+      fontLoadHandler = () => {
         clearTimeout(fontLoadTimer);
 
         if (contentEl) {
           dispatch('contentChange', contentEl);
         }
-      });
+      };
+      document.fonts.addEventListener('loadingdone', fontLoadHandler);
     }
   }
 

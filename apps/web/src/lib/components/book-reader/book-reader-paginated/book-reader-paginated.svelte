@@ -160,6 +160,10 @@
 
   let currentSectionId = '';
 
+  const visitedSections = new Set<number>();
+
+  let cachedSectionAccCharCounts: number[] | undefined;
+
   const width$ = new Subject<number>();
 
   const height$ = new Subject<number>();
@@ -237,6 +241,12 @@
   }
 
   $: {
+    if (calculator) {
+      sectionRenderCompleteGlobal$.next(sectionIndex$.getValue());
+    }
+  }
+
+  $: {
     if (calculator && !loadingState) {
       const sectionIndex = sectionIndex$.getValue();
       const section = sections[sectionIndex];
@@ -244,7 +254,6 @@
       currentSectionId = section?.id.startsWith('ttu-') ? section.id : '';
 
       sectionRenderComplete$.next(sectionIndex);
-      sectionRenderCompleteGlobal$.next(sectionIndex);
     }
   }
 
@@ -471,13 +480,22 @@
   }
 
   currentSection$.pipe(distinctUntilChanged(), takeUntil(destroy$)).subscribe(() => {
-    allowDisplay = false;
+    const idx = sectionIndex$.getValue();
+    if (!visitedSections.has(idx)) {
+      allowDisplay = false;
+    }
     if (scrollEl) {
       scrollEl.scrollTo({ left: 0, top: 0 });
     }
   });
 
   currentSection$.pipe(takeUntil(destroy$)).subscribe((html) => {
+    const idx = sectionIndex$.getValue();
+    if (visitedSections.has(idx)) {
+      displayedHtml = html;
+      return;
+    }
+
     const nestAnimationFrame = (fn: () => void, count: number) => {
       if (count === 0) {
         fn();
@@ -543,8 +561,12 @@
       () => gap,
       verticalMode,
       scrollEl,
-      document
+      document,
+      cachedSectionAccCharCounts
     );
+    if (!cachedSectionAccCharCounts) {
+      cachedSectionAccCharCounts = calculator.getSectionAccCharCounts();
+    }
     exploredCharCount = 0;
     previousIntendedCount = 0;
     bookCharCount = calculator.charCount;
@@ -563,7 +585,7 @@
     } else if (!fontLoadingAdded) {
       fontLoadingAdded = true;
 
-      const timeout = isStoredFont(fontFamilyGroupOne, $userFonts$) ? 30000 : 10000;
+      const timeout = isStoredFont(fontFamilyGroupOne, $userFonts$) ? 10000 : 3000;
       const fontLoadTimer = setTimeout(() => {
         logger.error(`Error loading primary Font: ${fontFamilyGroupOne}`);
         triggerContentChange();
@@ -586,6 +608,7 @@
   function onContentDisplayChange(_calculator: SectionCharacterStatsCalculator) {
     _calculator.updateParagraphPos();
     exploredCharCount = _calculator.calcExploredCharCount(customReadingPointRange);
+    visitedSections.add(sectionIndex$.getValue());
     sectionReady$.next(_calculator);
 
     if (scrollWhenReady) {

@@ -4,7 +4,9 @@
  * All rights reserved.
  */
 
-import { combineLatest, fromEvent, Observable, of, race } from 'rxjs';
+import { combineLatest, fromEvent, Observable, of, race, timer } from 'rxjs';
+
+const IMAGE_LOAD_TIMEOUT_MS = 3000;
 
 export function imageLoadingState(contentEl: HTMLElement) {
   const elements = Array.from(contentEl.getElementsByTagName('img'));
@@ -17,13 +19,24 @@ export function imageLoadingState(contentEl: HTMLElement) {
       return undefined;
     }
 
-    const subscription = combineLatest(obsArray).subscribe(() => {
+    const done = () => {
       subscriber.next(false);
       subscriber.complete();
+    };
+
+    const subscription = combineLatest(obsArray).subscribe(done);
+
+    const timeoutSub = timer(IMAGE_LOAD_TIMEOUT_MS).subscribe(() => {
+      subscription.unsubscribe();
+      done();
     });
+
     subscriber.next(true);
 
-    return subscription;
+    return () => {
+      subscription.unsubscribe();
+      timeoutSub.unsubscribe();
+    };
   });
 }
 
