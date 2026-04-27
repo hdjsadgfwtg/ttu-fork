@@ -208,7 +208,7 @@
   }
 
   $: {
-    if (calculator && width && height && !loadingState) {
+    if (calculator && width && height) {
       const c = calculator;
       requestAnimationFrame(() => {
         onContentDisplayChange(c);

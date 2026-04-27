@@ -232,7 +232,7 @@
   }
 
   $: {
-    if (calculator && width && height && !loadingState) {
+    if (calculator && width && height) {
       const c = calculator;
       requestAnimationFrame(() => {
         onContentDisplayChange(c);
@@ -242,18 +242,13 @@
 
   $: {
     if (calculator) {
-      sectionRenderCompleteGlobal$.next(sectionIndex$.getValue());
-    }
-  }
-
-  $: {
-    if (calculator && !loadingState) {
       const sectionIndex = sectionIndex$.getValue();
       const section = sections[sectionIndex];
 
       currentSectionId = section?.id.startsWith('ttu-') ? section.id : '';
 
       sectionRenderComplete$.next(sectionIndex);
+      sectionRenderCompleteGlobal$.next(sectionIndex);
     }
   }
 
