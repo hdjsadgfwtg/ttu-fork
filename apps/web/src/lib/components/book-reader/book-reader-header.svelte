@@ -48,7 +48,6 @@
     readerImageGalleryClick: void;
     settingsClick: void;
     domainHintClick: void;
-    bookManagerClick: void;
   }>();
 
   const customReadingPointMenuItems: {
@@ -87,8 +86,6 @@
     if ($readerImageGalleryPictures$.length) {
       items.push(mergeEntries.READER_IMAGE_GALLERY);
     }
-
-    items.push(mergeEntries.SETTINGS, mergeEntries.MANAGE);
 
     menuItems = items;
   }
@@ -209,8 +206,6 @@
           dispatch('settingsClick');
         } else if (detail === mergeEntries.DOMAIN_HINT.label) {
           dispatch('domainHintClick');
-        } else if (detail === mergeEntries.MANAGE.label) {
-          dispatch('bookManagerClick');
         }
       }}
     />

@@ -619,6 +619,7 @@
         verticalMode: boolean;
       } | null;
       __ttuGoToPage?: (pageIndex: number) => void;
+      __ttuScrollToAnchor?: (absolutePos: number) => void;
       __ttuFlipPage?: (direction: 1 | -1) => void;
       __ttuWrapCueSpans?: (
         cuesJson: string | Array<{ key: string; ns: number; ne: number; t: string }>,
@@ -630,13 +631,18 @@
     w.__ttuGoToSection = (n: number) =>
       new Promise<void>((resolve, reject) => {
         const list = sectionList$.getValue();
+        const curIdx = currentSectionIndex$.getValue();
         if (n < 0 || n >= list.length) {
           reject(new RangeError(`section ${n} out of range [0, ${list.length})`));
           return;
         }
+        if (n === curIdx) {
+          resolve();
+          return;
+        }
         const ref = list[n].reference;
         let done = false;
-        const sub = sectionRenderCompleteGlobal$.pipe(take(1)).subscribe(() => {
+        const sub = sectionRenderCompleteGlobal$.pipe(take(1)).subscribe((idx) => {
           if (done) return;
           done = true;
           clearTimeout(navTimer);
@@ -753,6 +759,10 @@
 
     w.__ttuGoToPage = (pageIndex: number) => {
       pageManager?.goToPage(pageIndex);
+    };
+
+    w.__ttuScrollToAnchor = (absolutePos: number) => {
+      pageManager?.scrollToAnchor(absolutePos);
     };
 
     w.__ttuFlipPage = (direction: 1 | -1) => {
@@ -991,6 +1001,7 @@
       delete w.__ttuScrollToPos;
       delete w.__ttuGetPageInfo;
       delete w.__ttuGoToPage;
+      delete w.__ttuScrollToAnchor;
       delete w.__ttuFlipPage;
       delete w.__ttuWrapCueSpans;
       delete w.__ttuClearCueSpans;

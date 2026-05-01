@@ -13,12 +13,10 @@ import {
   faFolderPlus,
   faHashtag,
   faImages,
-  faSignOutAlt,
   faTriangleExclamation
 } from '@fortawesome/free-solid-svg-icons';
 
 export const mergeEntries = {
-  MANAGE: { routeId: '/manage', label: 'Manager', icon: faSignOutAlt, title: 'Go to Book Manager' },
   SETTINGS: {
     routeId: '/settings',
     label: 'Settings',

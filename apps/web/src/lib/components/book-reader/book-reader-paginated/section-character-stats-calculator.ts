@@ -30,18 +30,28 @@ export class SectionCharacterStatsCalculator {
     private getPageGap: () => number,
     public verticalMode: boolean,
     private readonly scrollEl: HTMLElement,
-    private readonly document: Document
+    private readonly document: Document,
+    cachedSectionAccCharCounts?: number[]
   ) {
-    const getSectionCharCount = (section: Element) => {
-      const paragraphs = getParagraphNodes(section);
-      return paragraphs.reduce((acc, cur) => acc + getCharacterCount(cur), 0);
-    };
-    let exploredCharCount = 0;
-    this.sectionAccCharCounts = sections.map((section) => {
-      exploredCharCount += getSectionCharCount(section);
-      return exploredCharCount;
-    });
-    this.charCount = exploredCharCount;
+    if (cachedSectionAccCharCounts) {
+      this.sectionAccCharCounts = cachedSectionAccCharCounts;
+      this.charCount = cachedSectionAccCharCounts[cachedSectionAccCharCounts.length - 1] || 0;
+    } else {
+      const getSectionCharCount = (section: Element) => {
+        const paragraphs = getParagraphNodes(section);
+        return paragraphs.reduce((acc, cur) => acc + getCharacterCount(cur), 0);
+      };
+      let exploredCharCount = 0;
+      this.sectionAccCharCounts = sections.map((section) => {
+        exploredCharCount += getSectionCharCount(section);
+        return exploredCharCount;
+      });
+      this.charCount = exploredCharCount;
+    }
+  }
+
+  getSectionAccCharCounts(): number[] {
+    return this.sectionAccCharCounts;
   }
 
   updateCurrentSection(sectionIndex: number) {

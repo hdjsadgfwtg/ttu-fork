@@ -47,6 +47,8 @@ export interface PageManager {
 
   goToPage: (pageIndex: number) => void;
 
+  scrollToAnchor: (absolutePos: number) => void;
+
   getPageInfo: () => {
     currentPage: number;
     totalPages: number;

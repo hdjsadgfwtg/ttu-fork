@@ -77,7 +77,7 @@ export class PageManagerPaginated implements PageManager {
     const scrollSizeProp = this.verticalMode ? 'scrollHeight' : 'scrollWidth';
     const viewportSize = this.verticalMode ? this.height : this.width;
 
-    const offset = viewportSize + this.pageGap;
+    const offset = this.stride;
     const isUser = true;
 
     if (this.translateX) {
@@ -197,9 +197,24 @@ export class PageManagerPaginated implements PageManager {
     this.pageChange$.next(isUser);
   }
 
-  /** stride = viewportSize + pageGap. Single source of truth for hibiki. */
-  get stride(): number {
+  /** Nominal stride = viewportSize + pageGap. Used to estimate totalPages. */
+  get nominalStride(): number {
     return (this.verticalMode ? this.height : this.width) + this.pageGap;
+  }
+
+  /**
+   * Actual stride derived from scrollSize. CSS column-width is a hint;
+   * the browser may shrink columns by a fraction of a pixel. Over many
+   * pages, nominal stride accumulates visible drift. This getter
+   * computes the true stride from the rendered scrollHeight so that
+   * page * stride always lands on the real column boundary.
+   */
+  get stride(): number {
+    const nominal = this.nominalStride;
+    const scrollSize = this.scrollEl[this.verticalMode ? 'scrollHeight' : 'scrollWidth'];
+    if (scrollSize <= nominal) return nominal;
+    const n = Math.ceil(scrollSize / nominal);
+    return (scrollSize + this.pageGap) / n;
   }
 
   get currentPage(): number {
@@ -210,7 +225,7 @@ export class PageManagerPaginated implements PageManager {
 
   get totalPages(): number {
     const scrollSize = this.scrollEl[this.verticalMode ? 'scrollHeight' : 'scrollWidth'];
-    const s = this.stride;
+    const s = this.nominalStride;
     return s > 0 ? Math.max(1, Math.ceil(scrollSize / s)) : 1;
   }
 
@@ -219,6 +234,19 @@ export class PageManagerPaginated implements PageManager {
     const maxPage = this.totalPages - 1;
     const clamped = Math.max(0, Math.min(pageIndex, maxPage));
     this.scrollToPos(clamped * s, false);
+  }
+
+  scrollToAnchor(absolutePos: number) {
+    const s = this.stride;
+    const vp = this.verticalMode ? this.height : this.width;
+    let page = Math.floor(absolutePos / s);
+    if (absolutePos >= page * s + vp) {
+      page++;
+    }
+    page = Math.max(0, Math.min(page, this.totalPages - 1));
+    if (page !== this.currentPage) {
+      this.scrollToPos(page * s, false);
+    }
   }
 
   getPageInfo() {

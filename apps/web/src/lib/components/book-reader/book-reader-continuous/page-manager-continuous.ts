@@ -47,6 +47,10 @@ export class PageManagerContinuous implements PageManager {
     // no-op for continuous mode
   }
 
+  scrollToAnchor() {
+    // no-op for continuous mode
+  }
+
   getPageInfo() {
     return {
       currentPage: 0,

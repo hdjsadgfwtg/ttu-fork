@@ -10,8 +10,8 @@
   import { dummyFn } from '$lib/functions/utils';
 
   export let leavePageLink = '';
-  export let items = [mergeEntries.MANAGE, mergeEntries.SETTINGS, mergeEntries.BUG_REPORT];
-  export let mergeTo = mergeEntries.MANAGE;
+  export let items = [mergeEntries.SETTINGS, mergeEntries.BUG_REPORT];
+  export let mergeTo = mergeEntries.SETTINGS;
   export let disableRouteNavigation = false;
 
   const dispatch = createEventDispatcher<{ action: string }>();

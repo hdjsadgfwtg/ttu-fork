@@ -523,7 +523,17 @@ if (browser) {
         theme: theme$.getValue(),
         hideFurigana: hideFurigana$.getValue(),
         fontFamilyGroupOne: fontFamilyGroupOne$.getValue(),
-        fontFamilyGroupTwo: fontFamilyGroupTwo$.getValue()
+        fontFamilyGroupTwo: fontFamilyGroupTwo$.getValue(),
+        textIndentation: textIndentation$.getValue(),
+        firstDimensionMargin: firstDimensionMargin$.getValue(),
+        secondDimensionMaxValue: secondDimensionMaxValue$.getValue(),
+        pageColumns: pageColumns$.getValue(),
+        enableVerticalFontKerning: enableVerticalFontKerning$.getValue(),
+        enableFontVPAL: enableFontVPAL$.getValue(),
+        verticalTextOrientation: verticalTextOrientation$.getValue(),
+        enableTextJustification: enableTextJustification$.getValue(),
+        prioritizeReaderStyles: prioritizeReaderStyles$.getValue(),
+        furiganaStyle: furiganaStyle$.getValue()
       };
     },
     set(key: string, value: any) {
@@ -535,7 +545,17 @@ if (browser) {
         theme: theme$,
         hideFurigana: hideFurigana$,
         fontFamilyGroupOne: fontFamilyGroupOne$,
-        fontFamilyGroupTwo: fontFamilyGroupTwo$
+        fontFamilyGroupTwo: fontFamilyGroupTwo$,
+        textIndentation: textIndentation$,
+        firstDimensionMargin: firstDimensionMargin$,
+        secondDimensionMaxValue: secondDimensionMaxValue$,
+        pageColumns: pageColumns$,
+        enableVerticalFontKerning: enableVerticalFontKerning$,
+        enableFontVPAL: enableFontVPAL$,
+        verticalTextOrientation: verticalTextOrientation$,
+        enableTextJustification: enableTextJustification$,
+        prioritizeReaderStyles: prioritizeReaderStyles$,
+        furiganaStyle: furiganaStyle$
       };
       const subject = subjects[key];
       if (subject) {

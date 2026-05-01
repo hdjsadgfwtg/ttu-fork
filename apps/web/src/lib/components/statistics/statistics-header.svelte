@@ -131,7 +131,7 @@
           />
         </svg>
       {/if}
-      <MergedHeaderIcon items={[mergeEntries.SETTINGS, mergeEntries.MANAGE]} />
+      <MergedHeaderIcon items={[]} />
     </div>
   </div>
 </div>

@@ -567,9 +567,12 @@
     bookCharCount = calculator.charCount;
 
     let fontLoaded = false;
+    const fontFamily = fontFamilyGroupOne || 'Noto Serif JP';
+    const hasGenericFallback =
+      /(^|,)\s*(serif|sans-serif|monospace|cursive|fantasy|system-ui)\s*$/i.test(fontFamily);
 
     try {
-      fontLoaded = document.fonts.check(`${fontSize}px ${fontFamilyGroupOne || 'Noto Serif JP'}`);
+      fontLoaded = hasGenericFallback || document.fonts.check(`${fontSize}px ${fontFamily}`);
     } catch (error: any) {
       logger.error(`Error checking Font Load: ${error.message}`);
       fontLoaded = true;
@@ -582,7 +585,7 @@
 
       const timeout = isStoredFont(fontFamilyGroupOne, $userFonts$) ? 10000 : 3000;
       const fontLoadTimer = setTimeout(() => {
-        logger.error(`Error loading primary Font: ${fontFamilyGroupOne}`);
+        logger.error(`Error loading primary Font: ${fontFamily}`);
         triggerContentChange();
       }, timeout);
 

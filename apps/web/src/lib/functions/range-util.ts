@@ -64,7 +64,11 @@ export function getRangeForUserSelection(window: Window, preSelection: Range | u
 
 export function getNodeBoundingRect(document: Document, node: Node) {
   const range = document.createRange();
-  range.selectNode(node);
+  try {
+    range.selectNode(node);
+  } catch {
+    return new DOMRect();
+  }
   return range.getBoundingClientRect();
 }
 

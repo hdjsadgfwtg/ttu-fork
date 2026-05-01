@@ -28,7 +28,6 @@
     trackerBackwardSkipThreshold$,
     trackerForwardSkipThreshold$,
     trackerIdleTime$,
-    trackerPopupDetection$,
     trackerSkipThresholdAction$
   } from '$lib/data/store';
   import { ReplicationSaveBehavior } from '$lib/functions/replication/replication-options';
@@ -244,8 +243,6 @@
     }
   }
 
-  let yomiPopover: HTMLElement | null;
-  let jpdbPopover: HTMLElement | null;
   let actionInProgress = false;
   let hadError = false;
   let pausedByAutoPause = false;
@@ -283,9 +280,6 @@
     statisticsSaved: void;
     trackerMenuClosed: void;
   }>();
-  const yomiObserver = new MutationObserver(handleYomiMutation);
-  const dictionaryObserver = new MutationObserver(handleMutation);
-
   const readingTracker$ = isTrackerPaused$.pipe(
     switchMap((isPaused) => {
       if (isPaused) {
@@ -301,7 +295,7 @@
       lastTrackerFlushTime = now;
       lastTrackerTick = now;
 
-      return interval(1000);
+      return interval(5000);
     }),
     tap(processTicks),
     reduceToEmptyString()
@@ -313,11 +307,12 @@
         ? NEVER
         : merge(
             fromEvent(document, PAGE_CHANGE),
-            fromEvent<PointerEvent>(window, 'pointermove'),
-            fromEvent<Event>(document, 'selectionchange')
+            fromEvent<PointerEvent>(window, 'pointerdown'),
+            fromEvent<Event>(document, 'selectionchange'),
+            fromEvent(document, 'scroll', { capture: true })
           ).pipe(
             startWith(true),
-            throttleTime(1000),
+            throttleTime(5000),
             tap(() => (trackerIdleTime = Date.now() + $trackerIdleTime$ * 1000))
           )
     ),
@@ -345,93 +340,30 @@
           autoScrollerStatistics = undefined;
         }
       }),
-      switchMap((isEnabled) => (isEnabled ? interval(1000) : NEVER)),
+      switchMap((isEnabled) => (isEnabled ? interval(5000) : NEVER)),
       tap(() => {
         if (!autoScrollerStatistics) {
           return;
         }
 
+        const now = Date.now();
+        const elapsed =
+          Math.round((now - (autoScrollerStatistics.lastStatisticModified || now)) / 1000) || 5;
         const diff = exploredCharCount - lastExploredCharCountScroller;
 
         lastExploredCharCountScroller = exploredCharCount;
         autoScrollerStatistics = {
-          ...updateStatistic(autoScrollerStatistics, 1, diff, Date.now())
+          ...updateStatistic(autoScrollerStatistics, elapsed, diff, now)
         };
       }),
       reduceToEmptyString()
     );
   }
 
-  $: if ($trackerAutoPause$ !== TrackerAutoPause.OFF && !yomiPopover) {
-    yomiPopover = document.querySelector(
-      '.yomichan-popup,.yomichan-float,.yomitan-popup,.yomitan-float'
-    );
-
-    if (!yomiPopover) {
-      yomiObserver.observe(document.body, { childList: true, subtree: false });
-    }
-  } else {
-    yomiObserver.disconnect();
-  }
-
-  $: if ($trackerAutoPause$ !== TrackerAutoPause.OFF && !$trackerPopupDetection$) {
-    if (yomiPopover) {
-      dictionaryObserver.observe(yomiPopover, { attributes: true });
-    }
-
-    if (jpdbPopover) {
-      dictionaryObserver.observe(jpdbPopover, { attributes: true });
-    }
-  } else {
-    dictionaryObserver.disconnect();
-  }
-
   onMount(init);
 
-  onDestroy(() => {
-    yomiObserver.disconnect();
-    dictionaryObserver.disconnect();
-  });
-
-  function handleYomiMutation() {
-    yomiPopover = document.querySelector(
-      '.yomichan-popup,.yomichan-float,.yomitan-popup,.yomitan-float'
-    );
-
-    if (yomiPopover) {
-      yomiObserver.disconnect();
-    }
-  }
-
-  function handleMutation() {
-    if (!jpdbPopover && !yomiPopover) {
-      return;
-    }
-
-    const isDisplayed = isDictionaryDisplayed();
-
-    if (isDisplayed && !$isTrackerPaused$) {
-      pausedByAutoPause = true;
-      isTrackerPaused$.next(true);
-    } else if (!isDisplayed && $isTrackerPaused$ && !wasTrackerPaused && pausedByAutoPause) {
-      pausedByAutoPause = false;
-      isTrackerPaused$.next(false);
-    }
-  }
-
-  function isDictionaryDisplayed() {
-    return (
-      (yomiPopover && yomiPopover.style.visibility !== 'hidden') ||
-      (jpdbPopover && jpdbPopover.style.opacity !== '0')
-    );
-  }
-
   function handleBlur() {
-    if (
-      $isTrackerPaused$ ||
-      $trackerAutoPause$ !== TrackerAutoPause.STRICT ||
-      ($trackerPopupDetection$ && isDictionaryDisplayed())
-    ) {
+    if ($isTrackerPaused$ || $trackerAutoPause$ !== TrackerAutoPause.STRICT) {
       return;
     }
 
@@ -444,8 +376,7 @@
       !$isTrackerPaused$ ||
       !pausedByAutoPause ||
       wasTrackerPaused ||
-      $trackerAutoPause$ !== TrackerAutoPause.STRICT ||
-      (!$trackerPopupDetection$ && isDictionaryDisplayed())
+      $trackerAutoPause$ !== TrackerAutoPause.STRICT
     ) {
       return;
     }
@@ -521,20 +452,10 @@
       return;
     }
 
-    if (
-      state === 'hidden' &&
-      !$isTrackerPaused$ &&
-      (!$trackerPopupDetection$ || !isDictionaryDisplayed())
-    ) {
+    if (state === 'hidden' && !$isTrackerPaused$) {
       pausedByAutoPause = true;
       isTrackerPaused$.next(true);
-    } else if (
-      state === 'visible' &&
-      $isTrackerPaused$ &&
-      pausedByAutoPause &&
-      !wasTrackerPaused &&
-      ($trackerPopupDetection$ || !isDictionaryDisplayed())
-    ) {
+    } else if (state === 'visible' && $isTrackerPaused$ && pausedByAutoPause && !wasTrackerPaused) {
       pausedByAutoPause = false;
       isTrackerPaused$.next(false);
     }
@@ -549,7 +470,6 @@
   async function init() {
     try {
       todayKey = getDateKey($startDayHoursForTracker$);
-      jpdbPopover = document.getElementById('jpdb-popup');
 
       const statisticsForTitle = await database.getStatisticsForBook(bookTitle);
       const setFirstBookReadResult = await database.setFirstBookRead(
