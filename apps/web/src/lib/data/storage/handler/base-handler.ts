@@ -649,9 +649,12 @@ export abstract class BaseStorageHandler {
 
   protected static desanitizeFilename(title: string) {
     return decodeURIComponent(title)
-      .replaceAll('~ttu-star~', '*')
-      .replaceAll('~ttu-dend~', '.')
-      .replaceAll('~ttu-spc~', ' ');
+      .split('~ttu-star~')
+      .join('*')
+      .split('~ttu-dend~')
+      .join('.')
+      .split('~ttu-spc~')
+      .join(' ');
   }
 
   protected static getBookFileName(

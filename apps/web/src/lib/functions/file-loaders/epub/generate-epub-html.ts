@@ -237,10 +237,9 @@ export default function generateEpubHtml(
     let innerHtml = body.innerHTML || '';
 
     blobLocations.forEach((blobLocation) => {
-      innerHtml = innerHtml.replaceAll(
-        relative(contentsDirectory, blobLocation),
-        buildDummyBookImage(blobLocation)
-      );
+      innerHtml = innerHtml
+        .split(relative(contentsDirectory, blobLocation))
+        .join(buildDummyBookImage(blobLocation));
     });
 
     const childBodyDiv = document.createElement('div');

@@ -15,7 +15,7 @@ export function getFormattedElementHtmlz(data: HtmlzContent, document: Document)
   Object.entries(data)
     .filter(([, value]) => value instanceof Blob)
     .forEach(([key]) => {
-      html = html.replaceAll(key, buildDummyBookImage(key));
+      html = html.split(key).join(buildDummyBookImage(key));
     });
   const result = document.createElement('div');
   result.innerHTML = html;

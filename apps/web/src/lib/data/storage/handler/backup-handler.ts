@@ -388,7 +388,7 @@ export class BackupStorageHandler extends BaseStorageHandler {
           second: '2-digit',
           hour12: false
         })
-        .replaceAll(/[/:, ]+/g, '-')}.zip`;
+        .replace(/[/:, ]+/g, '-')}.zip`;
 
       setTimeout(() => {
         URL.revokeObjectURL(a.href);
