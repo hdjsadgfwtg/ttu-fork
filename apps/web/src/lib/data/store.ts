@@ -144,6 +144,10 @@ export const secondDimensionMaxValue$ = writableNumberLocalStorageSubject()(
   0
 );
 export const firstDimensionMargin$ = writableNumberLocalStorageSubject()('firstDimensionMargin', 0);
+export const secondDimensionMargin$ = writableNumberLocalStorageSubject()(
+  'secondDimensionMargin',
+  0
+);
 
 export const swipeThreshold$ = writableNumberLocalStorageSubject()('swipeThreshold', 10);
 

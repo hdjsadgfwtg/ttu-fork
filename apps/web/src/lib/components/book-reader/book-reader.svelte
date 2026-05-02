@@ -79,6 +79,8 @@
 
   export let firstDimensionMargin: number;
 
+  export let secondDimensionMargin: number;
+
   export let autoPositionOnResize: boolean;
 
   export let avoidPageBreak: boolean;
@@ -134,8 +136,16 @@
   const containerEl$ = writableSubject<HTMLElement | null>(null);
 
   $: heightModifer =
-    firstDimensionMargin && ViewMode.Paginated === viewMode && !verticalMode
+    (firstDimensionMargin && ViewMode.Paginated === viewMode && !verticalMode
       ? firstDimensionMargin * 2
+      : 0) +
+    (secondDimensionMargin && ViewMode.Paginated === viewMode && verticalMode
+      ? secondDimensionMargin * 2
+      : 0);
+
+  $: widthModifier =
+    secondDimensionMargin && ViewMode.Paginated === viewMode && !verticalMode
+      ? secondDimensionMargin * 2
       : 0;
 
   $: if ($enableReaderWakeLock$ && visibilityState === 'visible') {
@@ -165,6 +175,7 @@
         width -
           parsePx(style.paddingLeft) -
           parsePx(style.paddingRight) -
+          widthModifier -
           ($enableTapEdgeToFlip$ && ViewMode.Paginated === viewMode && !verticalMode
             ? convertRemToPixels(window, 1.75)
             : 0)
@@ -302,6 +313,7 @@
       {furiganaStyle}
       {secondDimensionMaxValue}
       {firstDimensionMargin}
+      {secondDimensionMargin}
       {autoPositionOnResize}
       {autoBookmark}
       {autoBookmarkTime}
@@ -351,6 +363,7 @@
       {autoBookmark}
       {autoBookmarkTime}
       {firstDimensionMargin}
+      {secondDimensionMargin}
       bind:exploredCharCount
       bind:bookCharCount
       bind:isBookmarkScreen

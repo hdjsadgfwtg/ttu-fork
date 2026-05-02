@@ -9,6 +9,7 @@
     type SectionWithProgress
   } from '$lib/components/book-reader/book-toc/book-toc';
   import HtmlRenderer from '$lib/components/html-renderer.svelte';
+  import { setupLazyImages } from '$lib/functions/book-data-loader/format-book-data-html';
   import type { BooksDbBookmarkData } from '$lib/data/database/books-db/versions/books-db';
   import { isStoredFont } from '$lib/data/fonts';
   import { FuriganaStyle } from '$lib/data/furigana-style';
@@ -97,6 +98,8 @@
   export let secondDimensionMaxValue: number;
 
   export let firstDimensionMargin: number;
+
+  export let secondDimensionMargin: number;
 
   export let autoPositionOnResize: boolean;
 
@@ -359,6 +362,8 @@
       document.fonts.removeEventListener('loadingdone', fontLoadHandler);
       fontLoadHandler = null;
     }
+    teardownLazyImages?.();
+    teardownLazyImages = null;
 
     destroy$.next();
     destroy$.complete();
@@ -580,8 +585,13 @@
     });
   }
 
+  let teardownLazyImages: (() => void) | null = null;
+
   function onHtmlLoad() {
     if (!contentEl) return;
+
+    teardownLazyImages?.();
+    teardownLazyImages = setupLazyImages(contentEl);
 
     calculator = new CharacterStatsCalculator(
       contentEl,
@@ -699,17 +709,21 @@
     ? `${secondDimensionMaxValue}px`
     : undefined}
   style:max-height={maxHeight ? `${maxHeight}px` : undefined}
-  style:padding-left={verticalMode && firstDimensionMargin
-    ? `${firstDimensionMargin}px`
+  style:padding-left={(verticalMode && firstDimensionMargin) ||
+  (!verticalMode && secondDimensionMargin)
+    ? `${verticalMode ? firstDimensionMargin : secondDimensionMargin}px`
     : undefined}
-  style:padding-right={verticalMode && firstDimensionMargin
-    ? `${firstDimensionMargin}px`
+  style:padding-right={(verticalMode && firstDimensionMargin) ||
+  (!verticalMode && secondDimensionMargin)
+    ? `${verticalMode ? firstDimensionMargin : secondDimensionMargin}px`
     : undefined}
-  style:padding-top={!verticalMode && firstDimensionMargin
-    ? `${firstDimensionMargin}px`
+  style:padding-top={(!verticalMode && firstDimensionMargin) ||
+  (verticalMode && secondDimensionMargin)
+    ? `${!verticalMode ? firstDimensionMargin : secondDimensionMargin}px`
     : undefined}
-  style:padding-bottom={!verticalMode && firstDimensionMargin
-    ? `${firstDimensionMargin}px`
+  style:padding-bottom={(!verticalMode && firstDimensionMargin) ||
+  (verticalMode && secondDimensionMargin)
+    ? `${!verticalMode ? firstDimensionMargin : secondDimensionMargin}px`
     : undefined}
   style:--font-family-serif={fontFamilyGroupOne}
   style:--font-family-sans-serif={fontFamilyGroupTwo}
@@ -750,6 +764,27 @@
     class:inset-x-0={!verticalMode}
     style:background-color={backgroundColor}
     style="{fullLengthDimension}: 100%; {modifyingDimension}: {firstDimensionMargin}px; {boundSide[1]}: 0"
+  />
+{/if}
+
+{#if secondDimensionMargin}
+  <div
+    class="fixed z-[5]"
+    class:inset-y-0={!verticalMode}
+    class:inset-x-0={verticalMode}
+    style:background-color={backgroundColor}
+    style="{modifyingDimension}: 100%; {fullLengthDimension}: {secondDimensionMargin}px; {verticalMode
+      ? 'top'
+      : 'left'}: 0"
+  />
+  <div
+    class="fixed z-[5]"
+    class:inset-y-0={!verticalMode}
+    class:inset-x-0={verticalMode}
+    style:background-color={backgroundColor}
+    style="{modifyingDimension}: 100%; {fullLengthDimension}: {secondDimensionMargin}px; {verticalMode
+      ? 'bottom'
+      : 'right'}: 0"
   />
 {/if}
 

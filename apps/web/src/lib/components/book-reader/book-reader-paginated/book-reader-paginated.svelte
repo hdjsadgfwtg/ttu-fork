@@ -6,6 +6,7 @@
     sectionRenderCompleteGlobal$
   } from '$lib/components/book-reader/book-toc/book-toc';
   import HtmlRenderer from '$lib/components/html-renderer.svelte';
+  import { setupLazyImages } from '$lib/functions/book-data-loader/format-book-data-html';
   import type { BooksDbBookmarkData } from '$lib/data/database/books-db/versions/books-db';
   import { SECTION_CHANGE } from '$lib/data/events';
   import { isStoredFont } from '$lib/data/fonts';
@@ -109,6 +110,8 @@
   export let pageColumns: number;
 
   export let firstDimensionMargin: number;
+
+  export let secondDimensionMargin: number;
 
   export let autoBookmark = false;
 
@@ -409,6 +412,8 @@
 
   onDestroy(() => {
     document.removeEventListener('ttu-action', handleAction, false);
+    teardownLazyImages?.();
+    teardownLazyImages = null;
 
     document.body.classList.remove(cssClassOverflowHidden);
 
@@ -540,12 +545,17 @@
     );
   }
 
+  let teardownLazyImages: (() => void) | null = null;
+
   function onHtmlLoad() {
     if (skipFirstHtmlLoad) {
       skipFirstHtmlLoad = false;
       return;
     }
     if (!scrollEl) return;
+
+    teardownLazyImages?.();
+    teardownLazyImages = setupLazyImages(scrollEl);
 
     calculator = new SectionCharacterStatsCalculator(
       scrollEl,
@@ -744,17 +754,21 @@
   style:color={fontColor}
   style:font-size="{fontSize}px"
   style:line-height={lineHeight}
-  style:padding-top={!verticalMode && firstDimensionMargin
-    ? `${firstDimensionMargin}px`
+  style:padding-top={(!verticalMode && firstDimensionMargin) ||
+  (verticalMode && secondDimensionMargin)
+    ? `${!verticalMode ? firstDimensionMargin : secondDimensionMargin}px`
     : undefined}
-  style:padding-bottom={!verticalMode && firstDimensionMargin
-    ? `${firstDimensionMargin}px`
+  style:padding-bottom={(!verticalMode && firstDimensionMargin) ||
+  (verticalMode && secondDimensionMargin)
+    ? `${!verticalMode ? firstDimensionMargin : secondDimensionMargin}px`
     : undefined}
-  style:padding-left={verticalMode && firstDimensionMargin
-    ? `${firstDimensionMargin}px`
+  style:padding-left={(verticalMode && firstDimensionMargin) ||
+  (!verticalMode && secondDimensionMargin)
+    ? `${verticalMode ? firstDimensionMargin : secondDimensionMargin}px`
     : undefined}
-  style:padding-right={verticalMode && firstDimensionMargin
-    ? `${firstDimensionMargin}px`
+  style:padding-right={(verticalMode && firstDimensionMargin) ||
+  (!verticalMode && secondDimensionMargin)
+    ? `${verticalMode ? firstDimensionMargin : secondDimensionMargin}px`
     : undefined}
   style:max-width={width ? `${width}px` : undefined}
   style:max-height={verticalMode && height ? `${height}px` : undefined}

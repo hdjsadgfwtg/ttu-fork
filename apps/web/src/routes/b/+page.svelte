@@ -46,6 +46,7 @@
     enableTextJustification$,
     enableTextWrapPretty$,
     firstDimensionMargin$,
+    secondDimensionMargin$,
     fontFamilyGroupOne$,
     fontFamilyGroupTwo$,
     fontSize$,
@@ -261,7 +262,15 @@
         );
 
         localStorageHandler.startContext({ id, title: '' });
+        performance.mark('hibiki:idb-get-start');
         bookData = await localStorageHandler.getBook();
+        performance.mark('hibiki:idb-get-end');
+        performance.measure('hibiki:idb-get', 'hibiki:idb-get-start', 'hibiki:idb-get-end');
+        console.log(
+          '[hibiki-perf] IDB getBook: ' +
+            performance.getEntriesByName('hibiki:idb-get')[0]?.duration.toFixed(0) +
+            'ms'
+        );
 
         if (!bookData) {
           return bookData;
@@ -546,6 +555,8 @@
     browser && $enableTapEdgeToFlip$ && isPaginated && $verticalMode$
       ? limitToRange(convertRemToPixels(window, 0.5), window.innerWidth, $firstDimensionMargin$)
       : ($firstDimensionMargin$ ?? 0);
+
+  $: secondDimensionMargin = $secondDimensionMargin$ ?? 0;
 
   $: tapButtonHeight = `calc(100% - ${showHeader ? 5 : 4}rem)`;
 
@@ -2136,6 +2147,7 @@
     viewMode={$viewMode$}
     secondDimensionMaxValue={$secondDimensionMaxValue$}
     {firstDimensionMargin}
+    {secondDimensionMargin}
     autoPositionOnResize={$autoPositionOnResize$}
     avoidPageBreak={$avoidPageBreak$}
     pageColumns={$pageColumns$}
