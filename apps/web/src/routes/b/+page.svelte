@@ -242,6 +242,8 @@
     shareReplay({ refCount: true, bufferSize: 1 })
   );
 
+  let latestRawBookData: BooksDbBookData | undefined;
+
   const rawBookData$ = bookId$.pipe(
     switchMap(async (id) => {
       let bookData: BooksDbBookData | undefined;
@@ -334,6 +336,9 @@
       }
 
       return bookData;
+    }),
+    tap((data) => {
+      latestRawBookData = data;
     }),
     share()
   );
@@ -626,6 +631,7 @@
         skipFn: (c: number) => boolean
       ) => { applied: number; total: number; mapSize: number };
       __ttuClearCueSpans?: () => void;
+      __ttuSearchBook?: (query: string) => string;
     };
 
     w.__ttuGoToSection = (n: number) =>
@@ -968,6 +974,76 @@
       return { applied, total: cues.length, mapSize: cueMap.size };
     };
 
+    w.__ttuSearchBook = (query: string): string => {
+      if (!query || !query.trim()) return '[]';
+      const q = query.trim().toLowerCase();
+      const data = latestRawBookData;
+      if (!data?.elementHtml) return '[]';
+
+      const sections = sectionList$.getValue();
+      if (!sections.length) return '[]';
+
+      // Parse the full book HTML once
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(`<div>${data.elementHtml}</div>`, 'text/html');
+
+      const isNotJapaneseRegex =
+        /[^0-9A-Z○◯々-〇〻ぁ-ゖゝ-ゞァ-ヺー０-９Ａ-Ｚｦ-ﾝ\p{Radical}\p{Unified_Ideograph}]+/gimu;
+
+      function getTextNodesSkipRt(node: Node): string {
+        if (node.nodeName === 'RT') return '';
+        if (node instanceof HTMLElement) {
+          if (node.hasAttribute('aria-hidden') || node.hasAttribute('hidden')) return '';
+        }
+        if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
+        let result = '';
+        for (const child of Array.from(node.childNodes)) {
+          result += getTextNodesSkipRt(child);
+        }
+        return result;
+      }
+
+      function countJpChars(s: string): number {
+        return Array.from(s.replace(isNotJapaneseRegex, '')).length;
+      }
+
+      type SearchHit = {
+        sectionIndex: number;
+        charOffset: number;
+        context: string;
+        matchStart: number;
+      };
+      const results: SearchHit[] = [];
+      const maxResults = 200;
+
+      for (let si = 0; si < sections.length && results.length < maxResults; si++) {
+        const ref = sections[si].reference;
+        const sectionEl = doc.querySelector(`#${CSS.escape(ref)}`);
+        if (!sectionEl) continue;
+
+        const text = getTextNodesSkipRt(sectionEl);
+        const textLower = text.toLowerCase();
+
+        let searchPos = 0;
+        while (searchPos < textLower.length && results.length < maxResults) {
+          const idx = textLower.indexOf(q, searchPos);
+          if (idx === -1) break;
+
+          const charOffset = countJpChars(text.slice(0, idx));
+
+          const ctxStart = Math.max(0, idx - 20);
+          const ctxEnd = Math.min(text.length, idx + query.length + 20);
+          const context = text.slice(ctxStart, ctxEnd);
+          const matchStart = idx - ctxStart;
+
+          results.push({ sectionIndex: si, charOffset, context, matchStart });
+          searchPos = idx + Math.max(1, query.length);
+        }
+      }
+
+      return JSON.stringify(results);
+    };
+
     const sectionChangeSub = currentSectionIndex$.pipe(skip(1)).subscribe((idx) => {
       if (idx < 0) return;
       const navFlags = window as unknown as {
@@ -1005,6 +1081,7 @@
       delete w.__ttuFlipPage;
       delete w.__ttuWrapCueSpans;
       delete w.__ttuClearCueSpans;
+      delete w.__ttuSearchBook;
     };
   });
 
