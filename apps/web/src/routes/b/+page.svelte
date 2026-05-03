@@ -336,6 +336,15 @@
         );
       }
 
+      if (bookData && !bookData.sectionHtmls && bookData.elementHtml) {
+        const { splitSectionHtmls } = await import('$lib/functions/split-section-htmls');
+        bookData.sectionHtmls = splitSectionHtmls(bookData.elementHtml, document);
+
+        database
+          .putData(bookData)
+          .catch((err: Error) => console.warn('sectionHtmls migration failed:', err));
+      }
+
       return bookData;
     }),
     tap((data) => {
