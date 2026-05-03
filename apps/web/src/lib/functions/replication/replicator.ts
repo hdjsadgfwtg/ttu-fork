@@ -9,6 +9,7 @@ import { BaseStorageHandler, FilePrefix } from '$lib/data/storage/handler/base-h
 import { storage } from '$lib/data/window/navigator/storage';
 import { StorageDataType, StorageKey } from '$lib/data/storage/storage-types';
 import { database, requestPersistentStorage$ } from '$lib/data/store';
+import { computeFileHash } from '$lib/functions/content-hash';
 import loadEpub from '$lib/functions/file-loaders/epub/load-epub';
 import loadHtmlz from '$lib/functions/file-loaders/htmlz/load-htmlz';
 import loadTxt from '$lib/functions/file-loaders/txt/load-txt';
@@ -68,6 +69,14 @@ export async function importData(
           let bookContent: LoadData;
 
           if (file.name.endsWith('.epub')) {
+            const fileHash = await computeFileHash(file);
+            const existingBook = await database.getDataByTitle(file.name);
+            if (existingBook?.contentHash === fileHash) {
+              checkCancelAndProgress(cancelSignal, true, true);
+              checkCancelAndProgress(cancelSignal, true, true);
+              checkCancelAndProgress(cancelSignal, true, true);
+              return;
+            }
             bookContent = await loadEpub(file, document, lastBookModified);
           } else if (file.name.endsWith('.txt')) {
             bookContent = await loadTxt(file, lastBookModified);
