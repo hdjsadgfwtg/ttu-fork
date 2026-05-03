@@ -376,8 +376,16 @@ export abstract class BaseStorageHandler {
         | 'lastBookOpen'
         | 'storageSource'
       >
-    > = ['title', 'styleSheet', 'elementHtml', 'htmlBackup', 'sections'];
-    const staticData: Record<string, string | Section[] | undefined> = {};
+    > = [
+      'title',
+      'styleSheet',
+      'elementHtml',
+      'htmlBackup',
+      'sections',
+      'sectionHtmls',
+      'contentHash'
+    ];
+    const staticData: Record<string, string | string[] | Section[] | undefined> = {};
     const limiter = pLimit(1);
     const cover = bookdata.coverImage;
     const isBlobCover = cover instanceof Blob;
@@ -520,6 +528,8 @@ export abstract class BaseStorageHandler {
       title: '',
       styleSheet: '',
       elementHtml: '',
+      sectionHtmls: undefined,
+      contentHash: undefined,
       blobs: {} as Record<string, Blob>,
       coverImage: '',
       hasThumb: true,
@@ -571,6 +581,8 @@ export abstract class BaseStorageHandler {
               bookObject.elementHtml = staticData.elementHtml;
               bookObject.styleSheet = staticData.styleSheet || '';
               bookObject.sections = staticData.sections || [];
+              bookObject.sectionHtmls = staticData.sectionHtmls;
+              bookObject.contentHash = staticData.contentHash;
               bookObject.characters = BaseStorageHandler.getBookCharacters(
                 characters || 0,
                 bookObject.sections
