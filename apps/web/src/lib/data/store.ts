@@ -163,6 +163,8 @@ export const autoPositionOnResize$ = writableBooleanLocalStorageSubject()(
 
 export const avoidPageBreak$ = writableBooleanLocalStorageSubject()('avoidPageBreak', true);
 
+export const loadAllSections$ = writableBooleanLocalStorageSubject()('loadAllSections', false);
+
 export const pauseTrackerOnCustomPointChange$ = writableBooleanLocalStorageSubject()(
   'pauseTrackerOnCustomPointChange',
   true
