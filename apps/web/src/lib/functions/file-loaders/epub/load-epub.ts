@@ -5,6 +5,7 @@
  */
 
 import type { LoadData } from '../types';
+import { computeFileHash } from '$lib/functions/content-hash';
 import extractEpub from './extract-epub';
 import generateEpubHtml from './generate-epub-html';
 import generateEpubStyleSheet from './generate-epub-style-sheet';
@@ -17,6 +18,7 @@ export default async function loadEpub(
   document: Document,
   lastBookModified: number
 ): Promise<LoadData> {
+  const contentHash = await computeFileHash(file);
   const { contents, result: data, contentsDirectory } = await extractEpub(file);
   const result = generateEpubHtml(data, contents, document, contentsDirectory);
 
@@ -81,6 +83,8 @@ export default async function loadEpub(
   return {
     ...displayData,
     elementHtml: result.element.innerHTML,
+    sectionHtmls: result.sectionHtmls,
+    contentHash,
     blobs: blobData,
     coverImage,
     characters: result.characters,

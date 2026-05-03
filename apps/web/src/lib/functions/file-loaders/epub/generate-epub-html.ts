@@ -59,7 +59,7 @@ export default function generateEpubHtml(
   data: Record<string, string | Blob>,
   contents: EpubContent | EpubOPFContent,
   document: Document,
-  contentsDirectory: string
+  _contentsDirectory: string
 ) {
   const fallbackData = new Map<string, string>();
   const importHTMLFixMode = importHTMLFixMode$.getValue();
@@ -238,26 +238,18 @@ export default function generateEpubHtml(
 
         if (value) {
           const resolved = path.join(path.dirname(htmlHref), value);
-          elm.setAttribute(attr, resolved);
-
           const normalizedResolved = safeDecodeURI(resolved);
-          const matched = blobLocations.find(
-            (bl) => safeDecodeURI(relative(contentsDirectory, bl)) === normalizedResolved
-          );
+          const matched = blobLocations.find((bl) => safeDecodeURI(bl) === normalizedResolved);
           if (matched) {
             elm.setAttribute(attr, buildDummyBookImage(matched));
+          } else {
+            elm.setAttribute(attr, resolved);
           }
         }
       }
     }
 
-    let innerHtml = body.innerHTML || '';
-
-    blobLocations.forEach((blobLocation) => {
-      innerHtml = innerHtml
-        .split(relative(contentsDirectory, blobLocation))
-        .join(buildDummyBookImage(blobLocation));
-    });
+    const innerHtml = body.innerHTML || '';
 
     const childBodyDiv = document.createElement('div');
     childBodyDiv.className = `ttu-book-body-wrapper ${bodyClass}`;
@@ -325,10 +317,16 @@ export default function generateEpubHtml(
   fixXHtmlHref(result);
   flattenAnchorHref(result);
 
+  const sectionHtmls: string[] = [];
+  for (const child of Array.from(result.children)) {
+    sectionHtmls.push((child as HTMLElement).outerHTML);
+  }
+
   return {
     element: result,
     characters: currentCharCount,
-    sections: sectionData.filter((item: Section) => item.reference.startsWith(prependValue))
+    sections: sectionData.filter((item: Section) => item.reference.startsWith(prependValue)),
+    sectionHtmls
   };
 }
 
@@ -355,7 +353,7 @@ function flattenAnchorHref(el: HTMLElement) {
 /**
  * Replicates https://nodejs.org/api/path.html#path_path_relative_from_to
  */
-function relative(fromPath: string, toPath: string): string {
+function _relative(fromPath: string, toPath: string): string {
   const fromDirName = path.dirname(fromPath);
   const toDirName = path.dirname(toPath);
   const toFilename = path.basename(toPath);
