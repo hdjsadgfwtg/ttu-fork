@@ -6,6 +6,7 @@
 
 import { BlurMode } from '$lib/data/blur-mode';
 import type { BooksDbBookData } from '$lib/data/database/books-db/versions/books-db';
+import { loadAllSections$ } from '$lib/data/store';
 import { Observable } from 'rxjs';
 import { BaseStorageHandler } from '$lib/data/storage/handler/base-handler';
 import buildDummyBookImage from '$lib/functions/file-loaders/utils/build-dummy-book-image';
@@ -15,6 +16,11 @@ import {
   readerImageGalleryPictures$,
   type ReaderImageGalleryPicture
 } from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
+
+export interface FormattedBookHtml {
+  htmlContent: string;
+  sectionHtmls: string[] | undefined;
+}
 
 // ── Lazy image loading ──────────────────────────────────────────────
 
@@ -80,24 +86,52 @@ export default function formatBookDataHtml(
   document: Document,
   isPaginated: boolean,
   blurMode: BlurMode
-) {
+): Observable<FormattedBookHtml> {
+  const lazyMode = isPaginated && !!bookData.sectionHtmls?.length && !loadAllSections$.getValue();
+
+  if (lazyMode) {
+    return prepareBookBlobsOnly(bookData, isPaginated).pipe(
+      map(() => ({
+        htmlContent: '',
+        sectionHtmls: bookData.sectionHtmls!
+      }))
+    );
+  }
+
   return prepareBookBlobs(bookData, isPaginated).pipe(
     map((elementHtml) => {
       const element = document.createElement('div');
       element.innerHTML = elementHtml;
 
-      // DOM-level image processing: extract blob keys from dummy src,
-      // replace with valid placeholder, set data-ttu-blob-key attribute.
       deferImageSources(element);
       addImageContainerClass(element);
-      // combineImagePairs(element);
       removeSvgDimensions(element);
       addSpoilerTags(element, document, blurMode);
       removeOldBrTagSolution(element);
 
-      return element.innerHTML;
+      return {
+        htmlContent: element.innerHTML,
+        sectionHtmls: undefined
+      };
     })
   );
+}
+
+export function processSectionHtml(
+  sectionHtml: string,
+  document: Document,
+  blurMode: BlurMode
+): string {
+  const element = document.createElement('div');
+  element.innerHTML = sectionHtml;
+
+  deferImageSources(element);
+  addImageContainerClass(element);
+  removeSvgDimensions(element);
+  addSpoilerTags(element, document, blurMode);
+  removeOldBrTagSolution(element);
+
+  return element.innerHTML;
 }
 
 function deferImageSources(el: HTMLElement) {
@@ -118,6 +152,43 @@ function deferImageSources(el: HTMLElement) {
       svgImg.setAttribute('data-ttu-blob-key', key);
       svgImg.href.baseVal = PLACEHOLDER;
     }
+  });
+}
+
+function prepareBookBlobsOnly(bookData: BooksDbBookData, isPaginated: boolean) {
+  return new Observable<void>((subscriber) => {
+    const { blobs } = bookData;
+
+    pendingBlobs.clear();
+    activeObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    activeObjectUrls.clear();
+
+    const blobKeys: string[] = [];
+
+    Object.entries(blobs).forEach(([key, value]) => {
+      const blob = value.type
+        ? value
+        : new Blob([value], { type: BaseStorageHandler.getImageMimeTypeFromExtension(key) });
+      pendingBlobs.set(key, blob);
+      blobKeys.push(key);
+    });
+
+    const galleryPictures: ReaderImageGalleryPicture[] = blobKeys.map((key) => ({
+      url: buildDummyBookImage(key),
+      unspoilered: !isPaginated
+    }));
+    readerImageGalleryPictures$.next(galleryPictures);
+
+    subscriber.next();
+    subscriber.complete();
+
+    return () => {
+      activeObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+      activeObjectUrls.clear();
+      pendingBlobs.clear();
+      lazyObserver?.disconnect();
+      lazyObserver = null;
+    };
   });
 }
 

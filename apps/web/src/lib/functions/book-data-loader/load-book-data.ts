@@ -18,8 +18,9 @@ export default function loadBookData(
   blurMode: BlurMode
 ) {
   return formatBookDataHtml(bookData, document, isPaginated, blurMode).pipe(
-    map((htmlContent) => ({
-      htmlContent,
+    map((formatted) => ({
+      htmlContent: formatted.htmlContent,
+      sectionHtmls: formatted.sectionHtmls,
       styleSheet: formatStyleSheet(bookData, parentSelector)
     }))
   );
