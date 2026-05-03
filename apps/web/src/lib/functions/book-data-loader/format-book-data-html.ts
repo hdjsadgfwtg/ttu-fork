@@ -131,7 +131,8 @@ export function processSectionHtml(
   addSpoilerTags(element, document, blurMode);
   removeOldBrTagSolution(element);
 
-  return element.innerHTML;
+  const sectionEl = element.firstElementChild;
+  return sectionEl ? sectionEl.innerHTML : element.innerHTML;
 }
 
 function deferImageSources(el: HTMLElement) {
@@ -185,7 +186,6 @@ function prepareBookBlobsOnly(bookData: BooksDbBookData, isPaginated: boolean) {
     return () => {
       activeObjectUrls.forEach((url) => URL.revokeObjectURL(url));
       activeObjectUrls.clear();
-      pendingBlobs.clear();
       lazyObserver?.disconnect();
       lazyObserver = null;
     };

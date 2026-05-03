@@ -208,21 +208,9 @@
     map((index) => {
       if (lazyMode && sectionHtmls?.[index]) {
         const processed = processSectionHtml(sectionHtmls[index], document, blurMode);
-        console.log('[lazy-debug] currentSection$ lazy', {
-          index,
-          processedLen: processed.length,
-          rawLen: sectionHtmls[index].length
-        });
         if (processed) return processed;
       }
-      const fallback = sections[index]?.innerHTML || '';
-      console.log('[lazy-debug] currentSection$ fallback', {
-        index,
-        lazyMode,
-        hasSectionHtml: !!sectionHtmls?.[index],
-        fallbackLen: fallback.length
-      });
-      return fallback;
+      return sections[index]?.innerHTML || '';
     })
   );
 
@@ -524,17 +512,6 @@
 
     exploredCharCount = calculator.calcExploredCharCount(customReadingPointRange);
 
-    // [hibiki] diagnostic: log every page change with char count
-    console.log(
-      JSON.stringify({
-        messageType: 'hibiki_page_change',
-        exploredCharCount,
-        bookCharCount,
-        isUser,
-        virtualScrollPos: calculator ? (calculator as any).virtualScrollPos$?.getValue?.() : null
-      })
-    );
-
     if (isUser) {
       previousIntendedCount = exploredCharCount;
 
@@ -628,12 +605,6 @@
   let teardownLazyImages: (() => void) | null = null;
 
   function onHtmlLoad() {
-    console.log('[lazy-debug] onHtmlLoad', {
-      skipFirstHtmlLoad,
-      lazyMode,
-      displayedHtmlLen: displayedHtml.length,
-      scrollEl: !!scrollEl
-    });
     if (skipFirstHtmlLoad) {
       skipFirstHtmlLoad = false;
       return;
@@ -704,18 +675,6 @@
     exploredCharCount = _calculator.calcExploredCharCount(customReadingPointRange);
     visitedSections.add(sectionIndex$.getValue());
     sectionReady$.next(_calculator);
-
-    // [hibiki] diagnostic: initial char count after section load
-    console.log(
-      JSON.stringify({
-        messageType: 'hibiki_content_display',
-        exploredCharCount,
-        bookCharCount,
-        sectionIndex: sectionIndex$.getValue(),
-        hasInnerCalc: !!(_calculator as any).calculator,
-        paragraphCount: (_calculator as any).calculator?.paragraphs?.length ?? -1
-      })
-    );
 
     if (scrollWhenReady) {
       scrollWhenReady = false;
