@@ -210,6 +210,11 @@ export class DatabaseService {
     return [dateKey, true];
   }
 
+  async putData(data: BooksDbBookData): Promise<void> {
+    const db = await this.db;
+    await db.put('data', data);
+  }
+
   async upsertData(
     data: Omit<BooksDbBookData, 'id'>,
     saveBehavior: ReplicationSaveBehavior,
@@ -239,6 +244,14 @@ export class DatabaseService {
       ) {
         bookData = oldData;
         dataId = oldData.id;
+      } else if (data.contentHash && oldData.contentHash === data.contentHash) {
+        bookData = {
+          ...oldData,
+          lastBookModified: data.lastBookModified || oldData.lastBookModified,
+          lastBookOpen: data.lastBookOpen || oldData.lastBookOpen,
+          ...(removeStorageContext ? { storageSource: undefined } : {})
+        };
+        dataId = await store.put(bookData);
       } else {
         bookData = {
           ...data,
