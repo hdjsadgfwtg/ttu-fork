@@ -605,6 +605,20 @@
         finalCharacterDiff = 0;
       }
 
+      // [hibiki] diagnostic: log every 6th tick (~30s) to confirm tracker is active
+      if (Math.random() < 0.17) {
+        console.log(
+          JSON.stringify({
+            messageType: 'hibiki_tracker_tick',
+            exploredCharCount,
+            lastExploredCharCount,
+            charDiff: finalCharacterDiff,
+            sessionChars: sessionStatistics.charactersRead,
+            sessionTime: sessionStatistics.readingTime
+          })
+        );
+      }
+
       previousLastExploredCharCount = lastExploredCharCount;
       lastExploredCharCount = exploredCharCount;
 

@@ -17,7 +17,9 @@ import {
 } from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
 
 // ── Lazy image loading ──────────────────────────────────────────────
-// blob map: key → Blob (populated per book, cleared on teardown)
+
+const PLACEHOLDER = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
 const pendingBlobs = new Map<string, Blob>();
 let lazyObserver: IntersectionObserver | null = null;
 const activeObjectUrls = new Set<string>();
@@ -45,14 +47,9 @@ function resolveElement(el: Element): void {
   lazyObserver?.unobserve(el);
 }
 
-/**
- * Attach IntersectionObserver to all <img> and SVG <image> with deferred
- * blob sources inside `contentEl`. Returns a teardown function.
- */
 export function setupLazyImages(contentEl: HTMLElement): () => void {
   lazyObserver?.disconnect();
 
-  // rootMargin: 2 screens ahead so images resolve before user scrolls to them
   lazyObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -64,10 +61,8 @@ export function setupLazyImages(contentEl: HTMLElement): () => void {
     { rootMargin: '200% 200%' }
   );
 
-  const imgs = contentEl.querySelectorAll('[data-ttu-blob-key]');
-  imgs.forEach((el) => lazyObserver!.observe(el));
-
-  console.log('[hibiki-perf] Lazy image observer attached to ' + imgs.length + ' elements');
+  const els = contentEl.querySelectorAll('[data-ttu-blob-key]');
+  els.forEach((el) => lazyObserver!.observe(el));
 
   return () => {
     lazyObserver?.disconnect();
@@ -86,52 +81,55 @@ export default function formatBookDataHtml(
   isPaginated: boolean,
   blurMode: BlurMode
 ) {
-  return prepareHtmlWithDeferredImages(bookData, isPaginated).pipe(
+  return prepareBookBlobs(bookData, isPaginated).pipe(
     map((elementHtml) => {
-      performance.clearMarks();
-      performance.clearMeasures();
-      performance.mark('hibiki:dom-parse-start');
       const element = document.createElement('div');
       element.innerHTML = elementHtml;
-      performance.mark('hibiki:dom-parse-end');
-      performance.measure('hibiki:dom-parse', 'hibiki:dom-parse-start', 'hibiki:dom-parse-end');
 
+      // DOM-level image processing: extract blob keys from dummy src,
+      // replace with valid placeholder, set data-ttu-blob-key attribute.
+      deferImageSources(element);
       addImageContainerClass(element);
-      addLazyBlobKeyToSvgImages(element);
       // combineImagePairs(element);
       removeSvgDimensions(element);
       addSpoilerTags(element, document, blurMode);
       removeOldBrTagSolution(element);
 
-      const result = element.innerHTML;
-      performance.mark('hibiki:format-done');
-      performance.measure('hibiki:format-total', 'hibiki:dom-parse-start', 'hibiki:format-done');
-      console.log(
-        '[hibiki-perf] DOM parse: ' +
-          performance.getEntriesByName('hibiki:dom-parse')[0]?.duration.toFixed(0) +
-          'ms' +
-          ', format total: ' +
-          performance.getEntriesByName('hibiki:format-total')[0]?.duration.toFixed(0) +
-          'ms'
-      );
-      return result;
+      return element.innerHTML;
     })
   );
 }
 
-function prepareHtmlWithDeferredImages(bookData: BooksDbBookData, isPaginated: boolean) {
+function deferImageSources(el: HTMLElement) {
+  // <img> tags: dummy src contains ttu:KEY
+  Array.from(el.getElementsByTagName('img')).forEach((img) => {
+    const key = extractBlobKey(img.src);
+    if (key && pendingBlobs.has(key)) {
+      img.setAttribute('data-ttu-blob-key', key);
+      img.src = PLACEHOLDER;
+    }
+  });
+
+  // SVG <image> tags: href contains ttu:KEY
+  Array.from(el.getElementsByTagName('image')).forEach((svgImg) => {
+    const href = svgImg.href?.baseVal || svgImg.getAttribute('href') || '';
+    const key = extractBlobKey(href);
+    if (key && pendingBlobs.has(key)) {
+      svgImg.setAttribute('data-ttu-blob-key', key);
+      svgImg.href.baseVal = PLACEHOLDER;
+    }
+  });
+}
+
+function prepareBookBlobs(bookData: BooksDbBookData, isPaginated: boolean) {
   return new Observable<string>((subscriber) => {
     const { blobs } = bookData;
 
-    // Clear previous book's blobs
     pendingBlobs.clear();
     activeObjectUrls.forEach((url) => URL.revokeObjectURL(url));
     activeObjectUrls.clear();
 
-    let { elementHtml } = bookData;
     const blobKeys: string[] = [];
-
-    performance.mark('hibiki:img-prep-start');
 
     Object.entries(blobs).forEach(([key, value]) => {
       const blob = value.type
@@ -139,40 +137,12 @@ function prepareHtmlWithDeferredImages(bookData: BooksDbBookData, isPaginated: b
         : new Blob([value], { type: BaseStorageHandler.getImageMimeTypeFromExtension(key) });
       pendingBlobs.set(key, blob);
       blobKeys.push(key);
-
-      // Keep dummy URL as src but add data-ttu-blob-key for the observer.
-      // The dummy URL is a valid 1x1 GIF, so no broken-image icon.
-      // We also need to replace ttu:${key} references (used in SVG <image>
-      // href attributes) with the dummy URL so SVGs render a placeholder too.
-      const dummyUrl = buildDummyBookImage(key);
-      elementHtml = elementHtml.split(`ttu:${key}`).join(dummyUrl);
     });
 
-    // Inject data-ttu-blob-key attribute on <img> tags that have dummy src.
-    // The dummy URL pattern: data:image/gif;ttu:KEY;base64,...
-    // We match <img ...src="data:image/gif;ttu:KEY;..." and inject the attr.
-    for (const key of blobKeys) {
-      const dummySrc = buildDummyBookImage(key);
-      // Find <img with this src and add data attribute
-      const srcAttr = `src="${dummySrc}"`;
-      const replacement = `src="${dummySrc}" data-ttu-blob-key="${key}"`;
-      elementHtml = elementHtml.split(srcAttr).join(replacement);
-    }
+    // Pass elementHtml unchanged — dummy URLs stay in the string.
+    // deferImageSources() handles them after DOM parsing.
+    subscriber.next(bookData.elementHtml);
 
-    performance.mark('hibiki:img-prep-end');
-    performance.measure('hibiki:img-prep', 'hibiki:img-prep-start', 'hibiki:img-prep-end');
-    console.log(
-      '[hibiki-perf] Image prep (deferred, ' +
-        blobKeys.length +
-        ' images): ' +
-        performance.getEntriesByName('hibiki:img-prep')[0]?.duration.toFixed(0) +
-        'ms'
-    );
-
-    subscriber.next(elementHtml);
-
-    // Gallery uses dummy URLs as placeholders. Images resolve when the
-    // gallery component loads them (the observer handles in-book <img>).
     const galleryPictures: ReaderImageGalleryPicture[] = blobKeys.map((key) => ({
       url: buildDummyBookImage(key),
       unspoilered: !isPaginated
@@ -180,23 +150,12 @@ function prepareHtmlWithDeferredImages(bookData: BooksDbBookData, isPaginated: b
     readerImageGalleryPictures$.next(galleryPictures);
 
     return () => {
-      // Teardown: revoke all ObjectURLs created by the lazy observer
       activeObjectUrls.forEach((url) => URL.revokeObjectURL(url));
       activeObjectUrls.clear();
       pendingBlobs.clear();
       lazyObserver?.disconnect();
       lazyObserver = null;
     };
-  });
-}
-
-function addLazyBlobKeyToSvgImages(el: HTMLElement) {
-  Array.from(el.getElementsByTagName('image')).forEach((svgImg) => {
-    const href = svgImg.href?.baseVal || svgImg.getAttribute('href') || '';
-    const key = extractBlobKey(href);
-    if (key && pendingBlobs.has(key)) {
-      svgImg.setAttribute('data-ttu-blob-key', key);
-    }
   });
 }
 
@@ -268,7 +227,6 @@ function combineImagePairs(el: HTMLElement) {
   let startingIndex = 1;
 
   if (el.children.item(0)?.id.startsWith('ttu-')) {
-    // Skip first page (index 0) as it's probably cover
     startingIndex = 2;
   }
 
@@ -292,7 +250,6 @@ function combineImagePairs(el: HTMLElement) {
       const rightImages = rightPair.querySelectorAll('image');
 
       if (leftImages.length !== 1 || rightImages.length !== 1) {
-        // Not supported
         return true;
       }
 

@@ -262,15 +262,7 @@
         );
 
         localStorageHandler.startContext({ id, title: '' });
-        performance.mark('hibiki:idb-get-start');
         bookData = await localStorageHandler.getBook();
-        performance.mark('hibiki:idb-get-end');
-        performance.measure('hibiki:idb-get', 'hibiki:idb-get-start', 'hibiki:idb-get-end');
-        console.log(
-          '[hibiki-perf] IDB getBook: ' +
-            performance.getEntriesByName('hibiki:idb-get')[0]?.duration.toFixed(0) +
-            'ms'
-        );
 
         if (!bookData) {
           return bookData;
@@ -503,12 +495,46 @@
     reduceToEmptyString()
   );
 
-  const autoStartTracker$ = iffBrowser(() =>
-    $statisticsEnabled$ && $trackerAutostartTime$ > 0 ? fromEvent(document, PAGE_CHANGE) : NEVER
-  ).pipe(
+  const autoStartTracker$ = iffBrowser(() => {
+    console.log(
+      JSON.stringify({
+        messageType: 'hibiki_tracker_init',
+        statisticsEnabled: $statisticsEnabled$,
+        autostartTime: $trackerAutostartTime$
+      })
+    );
+
+    // [hibiki] Guaranteed fallback: force-start tracker after 10s if auto-start hasn't fired
+    if ($statisticsEnabled$) {
+      setTimeout(() => {
+        if ($isTrackerPaused$ && !wasTrackerPaused) {
+          console.log(
+            JSON.stringify({
+              messageType: 'hibiki_tracker_force_start',
+              exploredCharCount,
+              bookCharCount
+            })
+          );
+          wasTrackerPaused = false;
+          isTrackerPaused$.next(false);
+        }
+      }, 10000);
+    }
+
+    return $statisticsEnabled$ && $trackerAutostartTime$ > 0
+      ? fromEvent(document, PAGE_CHANGE)
+      : NEVER;
+  }).pipe(
     debounceTime($trackerAutostartTime$ * 1000),
     take(1),
     tap(() => {
+      console.log(
+        JSON.stringify({
+          messageType: 'hibiki_tracker_started',
+          exploredCharCount,
+          bookCharCount
+        })
+      );
       wasTrackerPaused = false;
       isTrackerPaused$.next(wasTrackerPaused);
     }),
@@ -521,6 +547,16 @@
 
   $: if (browser && bookCharCount) {
     document.dispatchEvent(new CustomEvent(PAGE_CHANGE, { detail: { exploredCharCount } }));
+    // [hibiki] diagnostic: log exploredCharCount changes
+    if (exploredCharCount > 0) {
+      console.log(
+        JSON.stringify({
+          messageType: 'hibiki_explored_change',
+          exploredCharCount,
+          bookCharCount
+        })
+      );
+    }
   }
 
   $: if (browser) {

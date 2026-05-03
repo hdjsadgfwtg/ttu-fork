@@ -17,6 +17,14 @@ import path from 'path-browserify';
 
 export const prependValue = 'ttu-';
 
+function safeDecodeURI(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 // eslint-disable-next-line no-control-regex
 const controlCharactersRegex = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/gim;
 const htmlHexEntitiesRegex = /&#x([0-9A-Fa-f]+);/gim;
@@ -229,7 +237,16 @@ export default function generateEpubHtml(
         const value = elm.getAttribute(attr);
 
         if (value) {
-          elm.setAttribute(attr, path.join(path.dirname(htmlHref), value));
+          const resolved = path.join(path.dirname(htmlHref), value);
+          elm.setAttribute(attr, resolved);
+
+          const normalizedResolved = safeDecodeURI(resolved);
+          const matched = blobLocations.find(
+            (bl) => safeDecodeURI(relative(contentsDirectory, bl)) === normalizedResolved
+          );
+          if (matched) {
+            elm.setAttribute(attr, buildDummyBookImage(matched));
+          }
         }
       }
     }

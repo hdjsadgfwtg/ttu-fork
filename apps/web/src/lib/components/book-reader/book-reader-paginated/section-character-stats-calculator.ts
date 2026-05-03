@@ -7,7 +7,6 @@
 import type { BehaviorSubject } from 'rxjs';
 import { CharacterStatsCalculator } from '$lib/components/book-reader/book-reader-continuous/character-stats-calculator';
 import { binarySearchNoNegative } from '$lib/functions/binary-search';
-import { dev } from '$app/environment';
 import { formatPos } from '$lib/functions/format-pos';
 import { getCharacterCount } from '$lib/functions/get-character-count';
 import { getParagraphNodes } from '../get-paragraph-nodes';
@@ -75,19 +74,26 @@ export class SectionCharacterStatsCalculator {
   }
 
   calcExploredCharCount(customReadingPointRange: Range | undefined) {
-    if (dev && this.getPageGap() === 0) {
-      // Scroll position must be beyond text size for character count increment
-      throw new Error('Formula assumes non-zero page gap');
-    }
-
     if (customReadingPointRange && this.calculator) {
       return (
         this.getSectionStartCount() + this.calculator.getCharCountToPoint(customReadingPointRange)
       );
     }
 
-    const offset = this.verticalMode ? 0 : -this.screenSize;
-    return this.getCharCountByScrollPos(this.virtualScrollPos$.getValue() + offset);
+    const scrollPos = this.virtualScrollPos$.getValue();
+    const scrollSizeProp = this.verticalMode ? 'scrollHeight' : 'scrollWidth';
+    const totalScrollSize = this.scrollEl[scrollSizeProp];
+    const sectionStart = this.getSectionStartCount();
+    const sectionEnd = this.sectionAccCharCounts[this.sectionIndex] || 0;
+    const sectionChars = sectionEnd - sectionStart;
+
+    if (totalScrollSize <= this.screenSize || sectionChars <= 0) {
+      return sectionEnd;
+    }
+
+    const endPos = scrollPos + this.screenSize;
+    const proportion = Math.min(1, Math.max(0, endPos / totalScrollSize));
+    return sectionStart + Math.round(sectionChars * proportion);
   }
 
   getCharCountByScrollPos(scrollPos: number) {

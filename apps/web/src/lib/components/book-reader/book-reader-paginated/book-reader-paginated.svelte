@@ -455,6 +455,17 @@
 
     exploredCharCount = calculator.calcExploredCharCount(customReadingPointRange);
 
+    // [hibiki] diagnostic: log every page change with char count
+    console.log(
+      JSON.stringify({
+        messageType: 'hibiki_page_change',
+        exploredCharCount,
+        bookCharCount,
+        isUser,
+        virtualScrollPos: calculator ? (calculator as any).virtualScrollPos$?.getValue?.() : null
+      })
+    );
+
     if (isUser) {
       previousIntendedCount = exploredCharCount;
 
@@ -618,6 +629,18 @@
     exploredCharCount = _calculator.calcExploredCharCount(customReadingPointRange);
     visitedSections.add(sectionIndex$.getValue());
     sectionReady$.next(_calculator);
+
+    // [hibiki] diagnostic: initial char count after section load
+    console.log(
+      JSON.stringify({
+        messageType: 'hibiki_content_display',
+        exploredCharCount,
+        bookCharCount,
+        sectionIndex: sectionIndex$.getValue(),
+        hasInnerCalc: !!(_calculator as any).calculator,
+        paragraphCount: (_calculator as any).calculator?.paragraphs?.length ?? -1
+      })
+    );
 
     if (scrollWhenReady) {
       scrollWhenReady = false;

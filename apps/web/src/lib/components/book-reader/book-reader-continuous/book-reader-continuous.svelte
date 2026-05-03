@@ -576,7 +576,19 @@
     requestAnimationFrame(() => {
       if (!calculator) return;
 
+      const prev = exploredCharCount;
       exploredCharCount = calculator.calcExploredCharCount(customReadingPointScrollOffset);
+
+      if (exploredCharCount !== prev) {
+        console.log(
+          JSON.stringify({
+            messageType: 'hibiki_scroll_charcount',
+            prev,
+            now: exploredCharCount,
+            scrollTop: document.documentElement.scrollTop
+          })
+        );
+      }
 
       if (!isResizeScroll && exploredCharCount) {
         prevIntendedCharCount = exploredCharCount;
