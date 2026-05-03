@@ -30,8 +30,13 @@
   import BookReaderPaginated from './book-reader-paginated/book-reader-paginated.svelte';
   import { enableReaderWakeLock$, enableTapEdgeToFlip$ } from '$lib/data/store';
   import { onDestroy } from 'svelte';
+  import type { BlurMode } from '$lib/data/blur-mode';
 
   export let htmlContent: string;
+
+  export let sectionHtmls: string[] | undefined = undefined;
+
+  export let blurMode: BlurMode | undefined = undefined;
 
   export let width: number;
 
@@ -336,6 +341,8 @@
   {:else}
     <BookReaderPaginated
       {htmlContent}
+      {sectionHtmls}
+      {blurMode}
       width={$contentViewportWidth$ ?? 0}
       height={$contentViewportHeight$ ?? 0}
       {verticalMode}

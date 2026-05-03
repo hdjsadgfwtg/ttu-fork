@@ -6,7 +6,11 @@
     sectionRenderCompleteGlobal$
   } from '$lib/components/book-reader/book-toc/book-toc';
   import HtmlRenderer from '$lib/components/html-renderer.svelte';
-  import { setupLazyImages } from '$lib/functions/book-data-loader/format-book-data-html';
+  import {
+    setupLazyImages,
+    processSectionHtml
+  } from '$lib/functions/book-data-loader/format-book-data-html';
+  import type { BlurMode } from '$lib/data/blur-mode';
   import type { BooksDbBookmarkData } from '$lib/data/database/books-db/versions/books-db';
   import { SECTION_CHANGE } from '$lib/data/events';
   import { isStoredFont } from '$lib/data/fonts';
@@ -15,11 +19,13 @@
   import {
     disableWheelNavigation$,
     firstDimensionMargin$,
+    loadAllSections$,
     selectionToBookmarkEnabled$,
     skipKeyDownListener$,
     swipeThreshold$,
     userFonts$
   } from '$lib/data/store';
+  import { sectionList$ } from '$lib/components/book-reader/book-toc/book-toc';
   import { clearRange, createRange, pulseElement } from '$lib/functions/range-util';
   import { iffBrowser } from '$lib/functions/rxjs/iff-browser';
   import { getExternalTargetElement, isMobile$ } from '$lib/functions/utils';
@@ -48,6 +54,10 @@
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
 
   export let htmlContent: string;
+
+  export let sectionHtmls: string[] | undefined = undefined;
+
+  export let blurMode: BlurMode | undefined = undefined;
 
   export let width: number;
 
@@ -167,6 +177,19 @@
 
   let cachedSectionAccCharCounts: number[] | undefined;
 
+  const lazyMode = !!sectionHtmls?.length && !loadAllSections$.getValue();
+
+  if (lazyMode) {
+    const bookSections = sectionList$.getValue();
+    if (bookSections.length) {
+      let acc = 0;
+      cachedSectionAccCharCounts = bookSections.map((s) => {
+        acc += s.charactersWeight;
+        return acc;
+      });
+    }
+  }
+
   const width$ = new Subject<number>();
 
   const height$ = new Subject<number>();
@@ -181,7 +204,14 @@
 
   const sectionReady$ = new Subject<SectionCharacterStatsCalculator>();
 
-  const currentSection$ = sectionIndex$.pipe(map((index) => sections[index]?.innerHTML || ''));
+  const currentSection$ = sectionIndex$.pipe(
+    map((index) => {
+      if (lazyMode && sectionHtmls?.[index] && blurMode !== undefined) {
+        return processSectionHtml(sectionHtmls[index], document, blurMode);
+      }
+      return sections[index]?.innerHTML || '';
+    })
+  );
 
   const cssClassOverflowHidden = 'overflow-hidden';
 
@@ -201,16 +231,27 @@
   $: columnCount = verticalMode ? 1 : pageColumns || Math.ceil(width / 1000);
 
   $: {
-    if (htmlContent) {
+    if (htmlContent || (lazyMode && sectionHtmls)) {
       scrollWhenReady = true;
     }
   }
 
   $: {
     if (browser) {
-      const tempContainer = document.createElement('div');
-      tempContainer.innerHTML = htmlContent;
-      sections = Array.from(tempContainer.children);
+      if (lazyMode && sectionHtmls) {
+        const bookSections = sectionList$.getValue();
+        sections = sectionHtmls.map((_, i) => {
+          const el = document.createElement('div');
+          if (bookSections[i]?.reference) {
+            el.id = bookSections[i].reference;
+          }
+          return el;
+        });
+      } else {
+        const tempContainer = document.createElement('div');
+        tempContainer.innerHTML = htmlContent;
+        sections = Array.from(tempContainer.children);
+      }
       sectionIndex$.next(0);
     }
   }
@@ -348,6 +389,19 @@
   }
 
   function getTargetSection(selector: string) {
+    if (lazyMode && sectionHtmls) {
+      const cleanSelector = selector.startsWith('#') ? selector.slice(1) : selector;
+      const index = sections.findIndex((s) => s.id === cleanSelector);
+      if (index !== -1) return index;
+
+      for (let i = 0; i < sectionHtmls.length; i++) {
+        if (sectionHtmls[i].includes(`id="${cleanSelector}"`)) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
     let targetSection = -1;
 
     for (let index = 0, { length } = sections; index < length; index += 1) {
@@ -385,6 +439,8 @@
   const preloadedSections = new Set<number>();
 
   function preloadAdjacentSectionImages(currentIndex: number) {
+    if (lazyMode) return;
+
     for (const idx of [currentIndex - 1, currentIndex + 1]) {
       if (idx < 0 || idx >= sections.length || preloadedSections.has(idx)) continue;
       preloadedSections.add(idx);

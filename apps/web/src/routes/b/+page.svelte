@@ -2159,6 +2159,8 @@
   <StyleSheetRenderer styleSheet={$bookData$.styleSheet} />
   <BookReader
     htmlContent={$bookData$.htmlContent}
+    sectionHtmls={$bookData$.sectionHtmls}
+    blurMode={$hideSpoilerImageMode$}
     width={$containerViewportWidth$ ?? 0}
     height={$containerViewportHeight$ ?? 0}
     {fontFeatureSettings}
