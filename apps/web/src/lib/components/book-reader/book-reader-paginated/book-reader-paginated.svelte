@@ -10,7 +10,7 @@
     setupLazyImages,
     processSectionHtml
   } from '$lib/functions/book-data-loader/format-book-data-html';
-  import type { BlurMode } from '$lib/data/blur-mode';
+  import { BlurMode } from '$lib/data/blur-mode';
   import type { BooksDbBookmarkData } from '$lib/data/database/books-db/versions/books-db';
   import { SECTION_CHANGE } from '$lib/data/events';
   import { isStoredFont } from '$lib/data/fonts';
@@ -57,7 +57,7 @@
 
   export let sectionHtmls: string[] | undefined = undefined;
 
-  export let blurMode: BlurMode | undefined = undefined;
+  export let blurMode: BlurMode = BlurMode.AFTER_TOC;
 
   export let width: number;
 
@@ -181,7 +181,7 @@
 
   if (lazyMode) {
     const bookSections = sectionList$.getValue();
-    if (bookSections.length) {
+    if (bookSections.length && bookSections.length === sectionHtmls!.length) {
       let acc = 0;
       cachedSectionAccCharCounts = bookSections.map((s) => {
         acc += s.charactersWeight;
@@ -206,10 +206,23 @@
 
   const currentSection$ = sectionIndex$.pipe(
     map((index) => {
-      if (lazyMode && sectionHtmls?.[index] && blurMode !== undefined) {
-        return processSectionHtml(sectionHtmls[index], document, blurMode);
+      if (lazyMode && sectionHtmls?.[index]) {
+        const processed = processSectionHtml(sectionHtmls[index], document, blurMode);
+        console.log('[lazy-debug] currentSection$ lazy', {
+          index,
+          processedLen: processed.length,
+          rawLen: sectionHtmls[index].length
+        });
+        if (processed) return processed;
       }
-      return sections[index]?.innerHTML || '';
+      const fallback = sections[index]?.innerHTML || '';
+      console.log('[lazy-debug] currentSection$ fallback', {
+        index,
+        lazyMode,
+        hasSectionHtml: !!sectionHtmls?.[index],
+        fallbackLen: fallback.length
+      });
+      return fallback;
     })
   );
 
@@ -615,6 +628,12 @@
   let teardownLazyImages: (() => void) | null = null;
 
   function onHtmlLoad() {
+    console.log('[lazy-debug] onHtmlLoad', {
+      skipFirstHtmlLoad,
+      lazyMode,
+      displayedHtmlLen: displayedHtml.length,
+      scrollEl: !!scrollEl
+    });
     if (skipFirstHtmlLoad) {
       skipFirstHtmlLoad = false;
       return;
